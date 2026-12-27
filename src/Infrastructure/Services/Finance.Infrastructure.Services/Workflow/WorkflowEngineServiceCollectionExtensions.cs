@@ -22,7 +22,7 @@ public static class WorkflowEngineServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton(provider => new WorkflowStateRegistry<TAggregate>(
+        services.AddScoped(provider => new WorkflowStateRegistry<TAggregate>(
             provider.GetServices<IWorkflowState<TAggregate>>()));
         services.AddScoped<IWorkflowEngine<TAggregate>, WorkflowEngine<TAggregate>>();
         return services;

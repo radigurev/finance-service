@@ -4,6 +4,7 @@ using Finance.Common.Validation;
 using Finance.Common.Workflow;
 using Finance.Infrastructure.Services.Workflow;
 using Finance.Infrastructure.Tests.Services.Fixtures.Workflow;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
 namespace Finance.Infrastructure.Tests.Services;
@@ -134,6 +135,26 @@ public sealed class WorkflowEngineTests
             act,
             Throws.TypeOf<InvalidOperationException>()
                 .With.Message.Contains("Duplicate workflow state 'Draft'"));
+    }
+
+    /// <summary>States registered per request, as every service does, resolve under scope validation.</summary>
+    [Test]
+    public void AddWorkflowEngine_ScopedStates_ResolvesUnderScopeValidation()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        services.AddScoped<IWorkflowState<SampleAggregate>>(
+            _ => new RecordingWorkflowState("Draft", new HashSet<string>(), _log));
+        services.AddWorkflowEngine<SampleAggregate>();
+        using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
+        using IServiceScope scope = provider.CreateScope();
+
+        // Act
+        IWorkflowEngine<SampleAggregate>? engine =
+            scope.ServiceProvider.GetService<IWorkflowEngine<SampleAggregate>>();
+
+        // Assert
+        Assert.That(engine, Is.Not.Null);
     }
 
     private WorkflowEngine<SampleAggregate> BuildEngine(
