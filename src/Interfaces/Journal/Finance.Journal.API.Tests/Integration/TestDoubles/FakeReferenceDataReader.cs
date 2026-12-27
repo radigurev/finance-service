@@ -5,7 +5,7 @@ namespace Finance.Journal.API.Tests.Integration.TestDoubles;
 
 /// <summary>
 /// In-memory <see cref="IReferenceDataReader"/> test double that stands in for the gateway-backed
-/// <c>GatewayReferenceDataReader</c> (which fails closed against the non-running Finance Gateway). By
+/// <c>GatewayReferenceDataReader</c> (which fails closed against the stub Finance Gateway). By
 /// default every account is postable and every currency active so the double-entry validation chain
 /// (<c>AccountPostabilityValidator</c>, <c>LineCurrencyValidator</c>) passes; account-selector codes
 /// resolve through a configurable code→id map for the Posting Engine. Tests register specific accounts /

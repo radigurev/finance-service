@@ -141,6 +141,30 @@ public sealed class AccountsEndpointIntegrationTests
         });
     }
 
+    /// <summary>List returns only the account whose code equals the filter value in the query string.</summary>
+    [Test]
+    [Category("SDD-INFRA-005")]
+    public async Task List_FilterByCode_ReturnsOnlyThatAccount()
+    {
+        // Arrange
+        await SeedNamedAccountsAsync(
+            ("411", "Customers"),
+            ("503", "Bank account"));
+        _factory.PermissionState.Grant(ReadPermission);
+        HttpClient client = _factory.CreateAuthenticatedClient();
+
+        // Act
+        const string query =
+            "/api/v1/accounts?Filters[0].Field=Code&Filters[0].Operator=eq&Filters[0].Value=503";
+        HttpResponseMessage response = await client.GetAsync(query);
+
+        // Assert
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        PagedResult<AccountDto>? page = await response.Content.ReadFromJsonAsync<PagedResult<AccountDto>>();
+        Assert.That(page, Is.Not.Null);
+        Assert.That(page!.Items.Select(a => a.Code), Is.EqualTo(new[] { "503" }));
+    }
+
     /// <summary>Get returns a 404 ProblemDetails carrying ACCOUNT_NOT_FOUND when the account is missing.</summary>
     [Test]
     public async Task Get_Returns404ProblemDetails_WhenAccountDoesNotExist()

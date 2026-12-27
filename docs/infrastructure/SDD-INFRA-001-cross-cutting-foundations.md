@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 2 — the shared `Finance.Infrastructure.Web` library ships the ProblemDetails customization, `IErrorCodeToStatusMap`, `GlobalExceptionHandler`, `ICorrelationIdAccessor` HTTP implementation, and the `AddFinanceServiceDefaults` / `UseFinanceServiceDefaults` host bundle. NLog → Loki, API versioning, and health checks are already wired in `Finance.Accounts.API` + `Finance.Gateway`.)
 > Owner: Platform
-> Last updated: 2026-05-30
+> Last updated: 2026-12-28
 > Related: SDD-INT-AUTH-001, SDD-INFRA-002, SDD-INFRA-009, SDD-OBS-001
 > ISA-95: Cross-cutting
 
@@ -21,6 +21,7 @@ The cross-cutting web baseline ships in a single shared library, `src/Infrastruc
 - `GlobalExceptionHandler` (`IExceptionHandler`) — maps `FilterValidationException` (from `Finance.GenericFiltering`, SDD-INFRA-005) to a 400 ProblemDetails carrying its `ErrorCode`, and everything else to a 500 ProblemDetails with `Title = CommonErrorCodes.GENERIC_ERROR` (never leaking stack or details). Registered via `AddExceptionHandler` + `UseExceptionHandler`.
 - `HttpContextCorrelationIdAccessor` — the `IHttpContextAccessor`-backed implementation of `ICorrelationIdAccessor` (see below).
 - `BaseApiController` — `Result` / `Result<T>` → `ActionResult` translation (lives here per SDD-INFRA-009 §2.4).
+- `FilterValueModelBinderProvider` — reads the value of a list filter from the query string (SDD-INFRA-005 §2.1); registered by `AddFinanceServiceDefaults`.
 - Extensions: `AddFinanceProblemDetails()`, `AddFinanceObservability(config)` (SDD-OBS-001 tracing), `AddFinanceServiceDefaults(config, serviceName)`, `EnsureRequiredConfiguration(config, keys[])`, and the pipeline-side `UseFinanceServiceDefaults(app)`. These remove the per-service `Program.cs` drift visible across `Finance.Accounts.API` and `Finance.Gateway` today. Services still register their own `DbContext`, `AddWarehouseAuthentication`, and `AddDbContextCheck<TDbContext>` themselves. **This resolves the SDD-INFRA-001 and SDD-INFRA-009 "where does the web baseline live" open items.**
 
 ### Resolved Decision (Batch 2) — `ICorrelationIdAccessor` split

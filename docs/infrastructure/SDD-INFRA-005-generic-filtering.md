@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 1 — `Finance.GenericFiltering` library + unit tests shipping; real-SQL-Server integration test deferred)
 > Owner: Platform
-> Last updated: 2026-05-30
+> Last updated: 2026-12-28
 > Category: Infrastructure
 > Related: SDD-INFRA-001, SDD-INFRA-009, all list endpoints
 > Mirrors: Warehouse `Warehouse.GenericFiltering`
@@ -55,6 +55,8 @@ This spec defines `Finance.GenericFiltering`, a reusable library for translating
 }
 ```
 
+**Query string (MUST — CHG-FIX-008).** List endpoints read the request from the query string, with `n` counted from 0: `Filters[n].Field`, `Filters[n].Operator`, `Filters[n].Value`, `Sort[n].Field`, `Sort[n].Direction`, `Page`, `PageSize`, `Search`. `Filters[n].Value` MUST reach the library as the text that was sent; the library converts it to the type of the property (§3). A filter in the query string has exactly one value, so `in` and `between` return `400 INVALID_FILTER_VALUE` there (§7).
+
 ### 2.2 Property opt-in (MUST)
 - Only properties marked with `[Filterable]` MAY appear in `filters`. Others MUST return `400 INVALID_FILTER_FIELD`.
 - Only properties marked with `[Sortable]` MAY appear in `sort`. Others MUST return `400 INVALID_SORT_FIELD`.
@@ -103,6 +105,8 @@ The library raises these as `FilterValidationException(ErrorCode, Detail)`; the 
 
 v1: the operator set in §1. New operators are additive (no version bump). Removing an operator requires `CHG-ENH-*`.
 
+**v1, CHG-FIX-008 (2026-12-28), non-breaking.** A filter value in the query string reaches the filter (§2.1). Before, it was lost, because `FilterCriterion.Value` is declared as `object?` and ASP.NET Core does not fill such a property from a query string; the filter was refused with `INVALID_FILTER_VALUE`. The value is bound in `Finance.Infrastructure.Web`, because this library has no ASP.NET dependency (§1).
+
 ## 6. Test Plan
 
 | Test | Kind |
@@ -117,6 +121,8 @@ v1: the operator set in §1. New operators are additive (no version bump). Remov
 | `ApplyFilter_RejectsPageSizeOver200` | [Unit] |
 | `ApplyFilter_SearchOrsAcrossAllSearchableProperties` | [Unit] |
 | `ApplyFilter_ProducesIsNullSql_OnEqNull` | [Integration, real SQL Server] |
+| `BindQueryString_FilterWithValue_KeepsTheValue` | [Unit] |
+| `List_FilterByCode_ReturnsOnlyThatAccount` | [Integration] |
 
 ## 7. Resolved Decisions & Deferred Items
 
@@ -128,3 +134,4 @@ v1: the operator set in §1. New operators are additive (no version bump). Remov
 ### Deferred
 - Boolean `OR` / grouped (`groups`) composition — future `CHG-ENH-*`.
 - Server-side aggregation (count/sum/avg) — separate spec.
+- `in` and `between` in the query string (§2.1): they need several values per filter, and no client sends them.

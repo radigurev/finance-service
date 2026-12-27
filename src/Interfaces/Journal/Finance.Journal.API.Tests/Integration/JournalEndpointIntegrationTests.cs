@@ -25,7 +25,7 @@ namespace Finance.Journal.API.Tests.Integration;
 /// <see cref="FinanceApiFactory{TProgram}"/> against the shared Testcontainers SQL Server / Redis /
 /// RabbitMQ infrastructure. The gateway-backed <see cref="IReferenceDataReader"/> and
 /// <see cref="IPeriodReadClient"/> are replaced with in-memory fakes (the real ones fail closed against
-/// the non-running gateway), so the double-entry validation chain and the posting-period guard exercise
+/// the stub gateway), so the double-entry validation chain and the posting-period guard exercise
 /// real behavior end-to-end. Tagged <c>[Category("Integration")]</c> so the offline unit run skips it.
 /// </summary>
 [TestFixture]

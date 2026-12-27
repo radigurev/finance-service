@@ -1,7 +1,9 @@
 using Asp.Versioning;
 using Finance.Infrastructure.Web.Correlation;
+using Finance.Infrastructure.Web.ModelBinding;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -21,8 +23,8 @@ public static class FinanceServiceDefaultsExtensions
 {
     /// <summary>
     /// Registers the Finance baseline services: correlation id (interface + HTTP accessor), ProblemDetails
-    /// customization, OpenTelemetry tracing, URL-segment API versioning (v1 default), health checks, and
-    /// the Swagger generator.
+    /// customization, list-filter value binding, OpenTelemetry tracing, URL-segment API versioning
+    /// (v1 default), health checks, and the Swagger generator.
     /// </summary>
     /// <param name="services">The service collection to add registrations to.</param>
     /// <param name="configuration">The application configuration.</param>
@@ -39,6 +41,8 @@ public static class FinanceServiceDefaultsExtensions
         services.TryAddSingleton<ICorrelationIdAccessor, HttpContextCorrelationIdAccessor>();
 
         services.AddFinanceProblemDetails();
+        services.Configure<MvcOptions>(options =>
+            options.ModelBinderProviders.Insert(0, new FilterValueModelBinderProvider()));
         services.AddFinanceObservability(configuration, serviceName);
 
         services.AddApiVersioning(options =>

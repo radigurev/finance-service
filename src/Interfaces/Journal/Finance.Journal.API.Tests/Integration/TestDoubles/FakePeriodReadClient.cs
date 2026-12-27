@@ -6,7 +6,7 @@ namespace Finance.Journal.API.Tests.Integration.TestDoubles;
 
 /// <summary>
 /// In-memory <see cref="IPeriodReadClient"/> test double that stands in for the gateway-backed Refit
-/// period client (which the <c>GatewayPostingPeriodGuard</c> calls through the non-running Finance
+/// period client (which the <c>GatewayPostingPeriodGuard</c> calls through the stub Finance
 /// Gateway and which therefore fails closed). It returns a synthetic <see cref="FiscalPeriodDto"/> whose
 /// <see cref="FiscalPeriodStatus"/> is controlled by <see cref="Status"/>, so a test can post into an
 /// <c>Open</c> period (the default) or assert <c>POSTING_PERIOD_CLOSED</c> by switching to <c>Closed</c>.
