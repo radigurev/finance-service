@@ -1,5 +1,6 @@
 using Finance.IntegrationTesting;
 using NUnit.Framework;
+using WireMock.Server;
 
 namespace Finance.Journal.API.Tests.Integration;
 
@@ -16,6 +17,9 @@ public sealed class IntegrationTestSetup
     /// <summary>The running infrastructure containers shared by all Journal integration tests.</summary>
     public static FinanceContainers Containers { get; private set; } = null!;
 
+    /// <summary>The stub Finance Gateway the Journal host reads accounts, currencies and periods from.</summary>
+    public static WireMockServer Gateway { get; private set; } = null!;
+
     /// <summary>Starts the containers before the first integration test.</summary>
     [OneTimeSetUp]
     public async Task StartContainersAsync()
@@ -25,10 +29,13 @@ public sealed class IntegrationTestSetup
         IntegrationEnvironment.Apply(Containers, "FinanceJournalDb", "finance_journal_test");
 
         // The Journal host eagerly registers the gateway-backed Accounts/Currencies/Periods Refit clients
-        // during ConfigureServices and requires Gateway:BaseUrl to be present. The reference and period
-        // clients are replaced with in-memory fakes per fixture, so the URL is never dialed; it only needs
-        // to be a syntactically valid absolute URI to satisfy startup validation.
-        Environment.SetEnvironmentVariable("Gateway__BaseUrl", "http://localhost:65535");
+        // during ConfigureServices and requires Gateway:BaseUrl and the ServiceUser settings to be present.
+        // Only PaymentReversedEventIntegrationTests dials the stub gateway; the other fixtures replace the
+        // reference and period clients with in-memory fakes.
+        Gateway = WireMockServer.Start();
+        Environment.SetEnvironmentVariable("Gateway__BaseUrl", Gateway.Url);
+        Environment.SetEnvironmentVariable("ServiceUser__Username", "finance_journal");
+        Environment.SetEnvironmentVariable("ServiceUser__Password", "integration-test-password");
         Environment.SetEnvironmentVariable("Country__BaseCurrency", "BGN");
     }
 
@@ -36,6 +43,9 @@ public sealed class IntegrationTestSetup
     [OneTimeTearDown]
     public async Task StopContainersAsync()
     {
+        Gateway?.Stop();
+        Gateway?.Dispose();
+
         if (Containers is not null)
         {
             await Containers.DisposeAsync();

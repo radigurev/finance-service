@@ -16,6 +16,10 @@
 #   5. `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `JWT_SECRET_KEY` and
 #      `WAREHOUSE_GATEWAY_BASE_URL` (ending in `/api/v1`) match the running
 #      stacks, for example in a gitignored `.env` next to this file.
+#   6. `JOURNAL_SERVICE_USERNAME` and `JOURNAL_SERVICE_PASSWORD` are a user in
+#      auth-service whose role holds `finance.account:read`,
+#      `finance.nomenclature:read` and `finance.period:read`. Without it confirmed
+#      payments and invoices are not posted (CHG-FIX-008).
 #
 # Then bring Finance up:
 #   docker compose -f docker-compose.finance.yml up -d --build
@@ -193,6 +197,8 @@ services:
       Country__Code: "BG"
       Country__BaseCurrency: "BGN"
       Gateway__BaseUrl: "http://finance-gateway:6000"
+      ServiceUser__Username: "${JOURNAL_SERVICE_USERNAME:-finance_journal}"
+      ServiceUser__Password: "${JOURNAL_SERVICE_PASSWORD:-CHANGE_ME}"
       FeatureManagement__EnablePostingRuleSeeding: "false"
       Jwt__SecretKey: "${JWT_SECRET_KEY:-CHANGE_ME_LOCAL_DEV_SECRET_KEY_32CHARS_MIN}"
       Jwt__Issuer: "Warehouse.Auth.API"

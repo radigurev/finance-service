@@ -116,7 +116,7 @@ No endpoint, contract, error code, or i18n key is added, removed, or changed by 
 
 ## 8. Event Contract Changes
 
-None. Permissions are enforced on the HTTP request path only. MassTransit consumers (`PaymentPostedEventConsumer`, `InvoiceOpenItemProjectionConsumer`, `PaymentAllocatedEventConsumer`, `PaymentDeallocatedEventConsumer`, `PaymentConfirmedEventConsumer`) carry no user identity and are unaffected by seeding — so the confirm → journal → post handshake and the settlement projection keep working even while every HTTP endpoint is returning `403`. That asymmetry is worth knowing during triage: events flow, requests do not.
+None. The Payments and Invoices consumers (`PaymentPostedEventConsumer`, `InvoiceOpenItemProjectionConsumer`, `PaymentAllocatedEventConsumer`, `PaymentDeallocatedEventConsumer`) use only their own database, so the settlement projection keeps working while every Payments endpoint returns `403`. The Journal consumers do not: they read accounts, currencies and periods through permission-gated endpoints with the token of the Journal service user (SDD-INT-AUTH-001 §2.6, `CHG-FIX-008`). Until that user exists with `finance.account:read`, `finance.nomenclature:read` and `finance.period:read`, the confirm → journal → post handshake fails. None of the eight permissions of this document helps with that.
 
 ## 9. Frontend Impact
 

@@ -27,6 +27,10 @@
   "Gateway": {
     "BaseUrl": "<FINANCE_GATEWAY_BASE_URL>"
   },
+  "ServiceUser": {
+    "Username": "<SERVICE_USER_USERNAME>",
+    "Password": "<SERVICE_USER_PASSWORD>"
+  },
   "FeatureManagement": {
     "EnablePostingRuleSeeding": false
   },

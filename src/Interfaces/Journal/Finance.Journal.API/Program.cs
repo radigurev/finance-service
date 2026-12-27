@@ -170,9 +170,17 @@ static void ConfigureReferenceDataClients(IServiceCollection services, IConfigur
     string gatewayBaseUrl = configuration["Gateway:BaseUrl"]
         ?? throw new InvalidOperationException(
             "Gateway:BaseUrl is required for the Accounts/Currencies postability reads (SDD-FIN-001 §2.6).");
+    ConfigurationValidation.EnsureRequiredConfiguration(
+        configuration, "ServiceUser:Username", "ServiceUser:Password");
 
     services.AddTransient<CorrelationIdDelegatingHandler>();
     services.AddTransient<BearerTokenForwardingHandler>();
+
+    services.AddRefitClient<IAuthLoginClient>()
+        .ConfigureHttpClient(client => client.BaseAddress = new Uri(gatewayBaseUrl))
+        .AddHttpMessageHandler<CorrelationIdDelegatingHandler>()
+        .AddStandardResilienceHandler();
+    services.AddSingleton<ServiceUserTokenCache>();
 
     services.AddRefitClient<IAccountReadClient>()
         .ConfigureHttpClient(client => client.BaseAddress = new Uri(gatewayBaseUrl))

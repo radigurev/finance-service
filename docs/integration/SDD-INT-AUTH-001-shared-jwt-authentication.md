@@ -41,6 +41,14 @@ The auth-service exposes a permission catalogue and per-user permissions API; Fi
 ### 2.5 Token issuance (out of scope)
 - Finance MUST NOT issue tokens. All login, refresh, and password operations go to auth-service through the Finance gateway.
 
+### 2.6 Service user for reads without a user request (MUST — CHG-FIX-008)
+- A Finance service that calls a permission-gated endpoint while no user request is running, for example in an event consumer, MUST send the access token of its own service user. It gets the token from `POST /api/v1/auth/login` through the Finance gateway; Finance still issues no tokens (§2.5).
+- Inside a user request the service MUST forward the user's token and MUST NOT use the service user's token, not even when the request carries no token.
+- All gateway clients of the service MUST share one token and MUST NOT use it in its last minute before `ExpiresAt`: they log in again first, because an expired token is refused at once (`ClockSkew = Zero`, §2.1).
+- A refused login MUST fail the read with its own error and MUST NOT surface as a missing account or currency. The period guard still fails closed (SDD-FIN-004 §2.7).
+- The service user MUST hold only the permissions its reads need. `Finance.Journal.API`, the only service that needs one today: `finance.account:read`, `finance.nomenclature:read`, `finance.period:read`.
+- User name and password come from `ServiceUser:Username` and `ServiceUser:Password`. Startup MUST fail when one of them is missing or empty. They MUST NOT be logged or tracked in git.
+
 ## 3. Validation
 
 ### 3.1 Finance-owned JWT configuration validation (MUST)
@@ -70,6 +78,7 @@ This contract is versioned together with the `Warehouse.Auth.AspNetCore` NuGet p
 
 - **v1 — Initial specification (Draft).** Federated JWT validation via `AddWarehouseAuthentication`, per-endpoint `[RequirePermission]` RBAC, bearer-token forwarding, Phase-1 permission auto-registration (deferred at shell), and a stated requirement that `Jwt:SecretKey` ≥ 32 chars with non-empty issuer/audience.
 - **v2 — Batch 7 (Active, non-breaking).** Recorded that JWT configuration validation is OWNED BY FINANCE via `ValidateFinanceJwtConfiguration(IConfiguration)` in `Finance.Infrastructure.Web`, called by every service (`Accounts`, `Nomenclature`, `EventLog`) next to `AddWarehouseAuthentication`. Clarified that the gateway does NOT validate JWT (SDD-INFRA-002 §2.5). Restated Phase-1 permission auto-registration as explicitly DEFERRED (auth-service registration contract undefined; permissions seeded manually). Non-breaking: no change to token format, claims, or the RBAC attribute.
+- **v3 — CHG-FIX-008 (2026-12-27, non-breaking).** Reads made without a user request use the token of a service user (§2.6). Before, the Journal event consumers sent no token, every read was answered with 401, and no confirmed document was posted automatically. No change to token format, claims, endpoints or error codes.
 
 ## 6. Test Plan
 
@@ -86,8 +95,12 @@ JWT-validation unit tests live alongside the validator in `Finance.Infrastructur
 | `RequirePermission_ReturnsForbidden_WhenPermissionMissing` | [Integration] |
 | `RequirePermission_AllowsRequest_WhenPermissionPresent` | [Integration] |
 | `BearerTokenForwarding_PreservesTokenAcrossDownstreamCalls` | [Integration] |
+| `GatewayRead_WhileConsumingEvent_CarriesServiceToken` | [Unit] |
+| `GatewayRead_InsideUserRequest_ForwardsUserToken` | [Unit] |
+| `GatewayRead_SecondRead_LogsInAgainOnlyNearExpiry` | [Unit] |
+| `GatewayRead_LoginRefused_IsNotReportedAsMissingAccount` | [Unit] |
 
 ## 7. Open Items
 
-- Service-to-service (S2S) JWT issuance for Finance → Warehouse calls. Current placeholder: a static `service:finance-integration` permission and a long-lived token minted out-of-band. Final design tracked in `CHG-FEAT-001`.
+- Service-to-service (S2S) JWT issuance for Finance → Warehouse calls. Current placeholder: a static `service:finance-integration` permission and a long-lived token minted out-of-band. Final design tracked in `CHG-FEAT-001`. Reads between Finance services do not need it: they use a service user (§2.6).
 - JWKS-based key rotation. Today we ship a symmetric `Jwt:SecretKey`; rotation requires coordinated updates across all services. Asymmetric (RS256) is on the roadmap.

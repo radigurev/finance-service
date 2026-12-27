@@ -2,7 +2,7 @@
 
 > Created: 2026-12-27
 > Author: CHG-FIX-004 investigation
-> Status: Proposed
+> Status: Implemented
 > Related specs: SDD-FIN-002 (§2.6), SDD-FIN-004 (§2.7), SDD-PAY-001 (§2.5, §2.7), SDD-INV-001 (§2.5), SDD-INT-AUTH-001 (§7)
 > Originating ticket: CHG-FIX-004
 
@@ -78,15 +78,25 @@ One test per rule in §4:
 - `GatewayRead_InsideUserRequest_ForwardsUserToken` — [Unit]
 - `Integration_PaymentReversedEvent_PostedEntryInOpenPeriod_ReversesEntry` — [Integration]
 - `Integration_PaymentReversedEvent_PeriodClosedAfterPaymentCheck_FailsUntilReopened` — [Integration]
+- `GatewayRead_SecondRead_LogsInAgainOnlyNearExpiry` — [Unit]
+- `GatewayRead_LoginRefused_IsNotReportedAsMissingAccount` — [Unit]
 
 ## 11. Rollout
 
-None.
+In every environment, in this order:
+1. In auth-service (Warehouse screens Roles and Users, or its API) create a role with exactly `finance.account:read`, `finance.nomenclature:read` and `finance.period:read`, for example `Finance Journal Service`, and an active user with that role, for example `finance_journal`. Role names allow letters, digits and spaces; user names letters, digits and underscores.
+2. Set `ServiceUser:Username` and `ServiceUser:Password` for Journal. In Docker: `JOURNAL_SERVICE_USERNAME` and `JOURNAL_SERVICE_PASSWORD` in `.env`.
+3. Deploy Journal.
+4. Recover what failed before. Payments still `Confirmed`: `POST /api/v1/payments/{id}/post`, which answers 409 `PAYMENT_POSTING_PENDING` and sends the event again. Invoices and reversals: replay `InvoiceConfirmedEvent_error` and `PaymentReversedEvent_error`, at most about 20 messages a minute, because one posting makes 9 gateway reads and the gateway allows 200 requests a minute per caller.
 
 ## 12. Risks
 
 - Messages dead-lettered before the fix are not retried on their own; they need a replay.
+- Journal does not start without the two settings. A wrong password or a missing permission does not stop the start: the consumes fail and are dead-lettered, as before.
+- Documents without an active posting rule still fail with `POSTING_RULE_NOT_FOUND`; rule seeding is off by default (`CHG-ENH-003` §11).
+- A posting that fails at the period check leaves one draft entry per attempt (`PostingEngine.cs:202-216`). Until now the 401 came before the draft. Drafts do not count in the ledger.
+- Journal and Payments both have an `InvoiceConfirmedEventConsumer` on a queue of the same name, so a confirmed invoice most likely reaches only one of them. Not confirmed, and not part of this fix.
 
 ## 13. Open Questions
 
-- How are service tokens issued? The auth-service issues tokens for users only (`Warehouse.Auth.API/Services/JwtTokenService.cs:30`), and `SDD-INT-AUTH-001:92` leaves service tokens to `CHG-FEAT-001`, which has no file.
+None. Decided on 2026-12-27: Journal logs in as its own service user through the existing login endpoint, and auth-service does not change (SDD-INT-AUTH-001 §2.6).

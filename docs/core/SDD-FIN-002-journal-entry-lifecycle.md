@@ -107,8 +107,8 @@ Two principles govern the lifecycle:
   6. Enqueue `JournalEntryReversedEvent` to the outbox (carrying the original id, the reversal id, the reason; atomic with the DB write).
   7. Append status-history rows and increment `RowVersion` on the original; the reversal entry's history starts at `Posted`.
 - The pre-check applies to every caller of `ReverseAsync`. A reversal consumer MUST treat an already-`Reversed` linked entry as a success no-op before calling it, so a replay is never dead-lettered by this guard.
-- The period lookup carries the caller's token, so the caller also needs `finance.period:read`; without it an open period is reported as closed.
-- **Known gap (CHG-FIX-008):** the `PaymentReversedEvent` consumer has no token for the lookup, so the guard fails closed and every consume of a still-`Posted` entry is dead-lettered, open periods included. The payment is `Reversed` while its entry stays `Posted`; an operator reverses the entry through `POST /{id}/reverse`, and a replay then ends in the no-op.
+- The period lookup carries the caller's token, so the caller also needs `finance.period:read`; without it an open period is reported as closed. In an event consumer the caller is the Journal service user (SDD-INT-AUTH-001 §2.6).
+- A `PaymentReversedEvent` for a still-`Posted` entry MUST reverse it while the entry's period is open. If the period closed after the payment's own check (SDD-PAY-001 §2.7), the consume MUST fail until the period is reopened (CHG-FIX-008).
 
 ### 2.7 Posting-period guard seam (MUST — deferred dependency on SDD-FIN-004)
 - Every transition that results in a `Posted` row MUST consult an `IPostingPeriodGuard` abstraction, `Task<Result> EnsurePostableAsync(DateTimeOffset entryDate, CancellationToken ct)`: `Draft → Posted` through the workflow guard (§2.2), and reversal through an explicit pre-check in `ReverseAsync` (§2.6 step 0), because the reversing entry never passes through the workflow engine. The guard fails closed (SDD-FIN-004 §2.7), so an unreachable or erroring Periods service also blocks reversals.
@@ -208,6 +208,7 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 
 - **v1 — Initial specification (Batch 10).** Manual journal entries: `Draft → Posted → Reversed` via `IWorkflowEngine<JournalEntry>`; gapless `JE` numbering at posting; audit-first → outbox `JournalEntryPostedEvent` / `JournalEntryReversedEvent`; sign-flipped reversal linked by `ReversesEntryId`; `Posted` immutable; `IPostingPeriodGuard` seam defaulting to always-open.
 - **v1, CHG-FIX-004 (2026-12-27), BREAKING.** `POST /{id}/reverse` returns 409 `POSTING_PERIOD_CLOSED` where it returned 200 when the original's period is closed, missing or unconfirmed. It stays on `/api/v1/` because it closes a defect against the period-close invariant (SDD-FIN-004); no state, error-code, event or database change. Runbooks that correct historical entries must reopen the period first.
+- **v1, CHG-FIX-008 (2026-12-27), non-breaking.** The event consumers read the gateway with the token of a Journal service user, so payment reversals reach the ledger. No API, error-code, event or database change.
 - **Deferred (future versions / specs):**
   - **Period lock** — SDD-FIN-004 supplies the real `IPostingPeriodGuard` and activates `POSTING_PERIOD_CLOSED`. This is purely additive (the seam and error code already exist) — no version bump, no contract change.
   - **Rule-derived posting** — SDD-FIN-006 adds a posting endpoint that derives lines from a document; this spec's manual surface is unchanged.
@@ -303,6 +304,13 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 | `Integration_ReverseIntoClosedPeriod_Returns409PostingPeriodClosed` | [Integration] |
 | `Integration_ReverseAfterPeriodReopened_Returns200` | [Integration] |
 | `Integration_ReverseInvoiceDerivedEntryInClosedPeriod_Returns409` | [Integration] |
+
+### 6.7 Reversal by event (CHG-FIX-008)
+
+| Test name | Kind |
+|---|---|
+| `Integration_PaymentReversedEvent_PostedEntryInOpenPeriod_ReversesEntry` | [Integration] |
+| `Integration_PaymentReversedEvent_PeriodClosedAfterPaymentCheck_FailsUntilReopened` | [Integration] |
 
 ## 7. Resolved Decisions & Open Items
 
