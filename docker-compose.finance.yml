@@ -8,14 +8,14 @@
 #        docker compose -f ../Warehouse/docker-compose.platform.yml up -d
 #   3. The auth-service stack is running:
 #        docker compose -f ../auth-service/docker-compose.yml up -d
-#   4. Every service has a real `appsettings.json`. Only `*.json.template` files
-#      are tracked (CLAUDE.md 0.1), and there is no `.dockerignore`, so the build
-#      context picks up the untracked `appsettings.json` you create next to each
-#      template. Copy each `appsettings.json.template` to `appsettings.json`
-#      before building. The environment variables below override every
-#      environment-specific `<PLACEHOLDER>` in those files; the files still supply
-#      the structural config the env vars cannot express — above all the gateway's
+#   4. Nothing to copy: each `appsettings.json.template` is mounted as the
+#      container's `appsettings.json`. The environment variables below override
+#      every `<PLACEHOLDER>` in it; the template still supplies the structural
+#      config the env vars cannot express - above all the gateway's
 #      `ReverseProxy:Routes` table, which has no environment-variable form here.
+#   5. `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `JWT_SECRET_KEY` and
+#      `WAREHOUSE_GATEWAY_BASE_URL` (ending in `/api/v1`) match the running
+#      stacks, for example in a gitignored `.env` next to this file.
 #
 # Then bring Finance up:
 #   docker compose -f docker-compose.finance.yml up -d --build
@@ -63,9 +63,11 @@ services:
     build:
       context: .
       dockerfile: src/Interfaces/Accounts/Finance.Accounts.API/Dockerfile
+    volumes:
+      - ./src/Interfaces/Accounts/Finance.Accounts.API/appsettings.json.template:/app/appsettings.json:ro
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:6001
+      Kestrel__Endpoints__Http__Url: http://+:6001
       ConnectionStrings__FinanceAccountsDb: "Server=platform-sqlserver,1433;Database=finance_accounts;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True"
       ConnectionStrings__Redis: "platform-redis:6379"
       RabbitMQ__Host: "platform-rabbitmq"
@@ -76,7 +78,7 @@ services:
       Jwt__SecretKey: "${JWT_SECRET_KEY:-CHANGE_ME_LOCAL_DEV_SECRET_KEY_32CHARS_MIN}"
       Jwt__Issuer: "Warehouse.Auth.API"
       Jwt__Audience: "Warehouse"
-      PermissionValidation__AuthApiBaseAddress: "http://warehouse-auth-api:5001"
+      PermissionValidation__AuthApiBaseAddress: "http://auth-api:8080"
       LOKI_ENDPOINT: "http://platform-loki:3100"
     ports:
       - "6001:6001"
@@ -89,9 +91,11 @@ services:
     build:
       context: .
       dockerfile: src/Interfaces/Periods/Finance.Periods.API/Dockerfile
+    volumes:
+      - ./src/Interfaces/Periods/Finance.Periods.API/appsettings.json.template:/app/appsettings.json:ro
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:6002
+      Kestrel__Endpoints__Http__Url: http://+:6002
       ConnectionStrings__FinancePeriodsDb: "Server=platform-sqlserver,1433;Database=finance_periods;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True"
       ConnectionStrings__Redis: "platform-redis:6379"
       RabbitMQ__Host: "platform-rabbitmq"
@@ -103,7 +107,7 @@ services:
       Jwt__SecretKey: "${JWT_SECRET_KEY:-CHANGE_ME_LOCAL_DEV_SECRET_KEY_32CHARS_MIN}"
       Jwt__Issuer: "Warehouse.Auth.API"
       Jwt__Audience: "Warehouse"
-      PermissionValidation__AuthApiBaseAddress: "http://warehouse-auth-api:5001"
+      PermissionValidation__AuthApiBaseAddress: "http://auth-api:8080"
       LOKI_ENDPOINT: "http://platform-loki:3100"
     ports:
       - "6002:6002"
@@ -116,9 +120,11 @@ services:
     build:
       context: .
       dockerfile: src/Interfaces/Nomenclature/Finance.Nomenclature.API/Dockerfile
+    volumes:
+      - ./src/Interfaces/Nomenclature/Finance.Nomenclature.API/appsettings.json.template:/app/appsettings.json:ro
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:6009
+      Kestrel__Endpoints__Http__Url: http://+:6009
       ConnectionStrings__FinanceNomenclatureDb: "Server=platform-sqlserver,1433;Database=finance_nomenclature;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True"
       ConnectionStrings__Redis: "platform-redis:6379"
       RabbitMQ__Host: "platform-rabbitmq"
@@ -130,7 +136,7 @@ services:
       Jwt__SecretKey: "${JWT_SECRET_KEY:-CHANGE_ME_LOCAL_DEV_SECRET_KEY_32CHARS_MIN}"
       Jwt__Issuer: "Warehouse.Auth.API"
       Jwt__Audience: "Warehouse"
-      PermissionValidation__AuthApiBaseAddress: "http://warehouse-auth-api:5001"
+      PermissionValidation__AuthApiBaseAddress: "http://auth-api:8080"
       LOKI_ENDPOINT: "http://platform-loki:3100"
     ports:
       - "6009:6009"
@@ -143,9 +149,11 @@ services:
     build:
       context: .
       dockerfile: src/Infrastructure/EventLog/Finance.EventLog.API/Dockerfile
+    volumes:
+      - ./src/Infrastructure/EventLog/Finance.EventLog.API/appsettings.json.template:/app/appsettings.json:ro
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:6008
+      Kestrel__Endpoints__Http__Url: http://+:6008
       ConnectionStrings__FinanceEventLogDb: "Server=platform-sqlserver,1433;Database=finance_eventlog;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True"
       ConnectionStrings__Redis: "platform-redis:6379"
       RabbitMQ__Host: "platform-rabbitmq"
@@ -156,7 +164,7 @@ services:
       Jwt__SecretKey: "${JWT_SECRET_KEY:-CHANGE_ME_LOCAL_DEV_SECRET_KEY_32CHARS_MIN}"
       Jwt__Issuer: "Warehouse.Auth.API"
       Jwt__Audience: "Warehouse"
-      PermissionValidation__AuthApiBaseAddress: "http://warehouse-auth-api:5001"
+      PermissionValidation__AuthApiBaseAddress: "http://auth-api:8080"
       LOKI_ENDPOINT: "http://platform-loki:3100"
     ports:
       - "6008:6008"
@@ -171,9 +179,11 @@ services:
     build:
       context: .
       dockerfile: src/Interfaces/Journal/Finance.Journal.API/Dockerfile
+    volumes:
+      - ./src/Interfaces/Journal/Finance.Journal.API/appsettings.json.template:/app/appsettings.json:ro
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:6004
+      Kestrel__Endpoints__Http__Url: http://+:6004
       ConnectionStrings__FinanceJournalDb: "Server=platform-sqlserver,1433;Database=finance_journal;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True"
       ConnectionStrings__Redis: "platform-redis:6379"
       RabbitMQ__Host: "platform-rabbitmq"
@@ -187,7 +197,7 @@ services:
       Jwt__SecretKey: "${JWT_SECRET_KEY:-CHANGE_ME_LOCAL_DEV_SECRET_KEY_32CHARS_MIN}"
       Jwt__Issuer: "Warehouse.Auth.API"
       Jwt__Audience: "Warehouse"
-      PermissionValidation__AuthApiBaseAddress: "http://warehouse-auth-api:5001"
+      PermissionValidation__AuthApiBaseAddress: "http://auth-api:8080"
       LOKI_ENDPOINT: "http://platform-loki:3100"
     ports:
       - "6004:6004"
@@ -202,9 +212,11 @@ services:
     build:
       context: .
       dockerfile: src/Interfaces/Invoices/Finance.Invoices.API/Dockerfile
+    volumes:
+      - ./src/Interfaces/Invoices/Finance.Invoices.API/appsettings.json.template:/app/appsettings.json:ro
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:6005
+      Kestrel__Endpoints__Http__Url: http://+:6005
       ConnectionStrings__FinanceInvoicesDb: "Server=platform-sqlserver,1433;Database=finance_invoices;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True"
       ConnectionStrings__Redis: "platform-redis:6379"
       RabbitMQ__Host: "platform-rabbitmq"
@@ -217,7 +229,7 @@ services:
       Jwt__SecretKey: "${JWT_SECRET_KEY:-CHANGE_ME_LOCAL_DEV_SECRET_KEY_32CHARS_MIN}"
       Jwt__Issuer: "Warehouse.Auth.API"
       Jwt__Audience: "Warehouse"
-      PermissionValidation__AuthApiBaseAddress: "http://warehouse-auth-api:5001"
+      PermissionValidation__AuthApiBaseAddress: "http://auth-api:8080"
       LOKI_ENDPOINT: "http://platform-loki:3100"
     ports:
       - "6005:6005"
@@ -234,9 +246,11 @@ services:
     build:
       context: .
       dockerfile: src/Interfaces/Payments/Finance.Payments.API/Dockerfile
+    volumes:
+      - ./src/Interfaces/Payments/Finance.Payments.API/appsettings.json.template:/app/appsettings.json:ro
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:6006
+      Kestrel__Endpoints__Http__Url: http://+:6006
       ConnectionStrings__FinancePaymentsDb: "Server=platform-sqlserver,1433;Database=finance_payments;User Id=sa;Password=Warehouse@Dev123;TrustServerCertificate=True"
       ConnectionStrings__Redis: "platform-redis:6379"
       RabbitMQ__Host: "platform-rabbitmq"
@@ -249,7 +263,7 @@ services:
       Jwt__SecretKey: "${JWT_SECRET_KEY:-CHANGE_ME_LOCAL_DEV_SECRET_KEY_32CHARS_MIN}"
       Jwt__Issuer: "Warehouse.Auth.API"
       Jwt__Audience: "Warehouse"
-      PermissionValidation__AuthApiBaseAddress: "http://warehouse-auth-api:5001"
+      PermissionValidation__AuthApiBaseAddress: "http://auth-api:8080"
       LOKI_ENDPOINT: "http://platform-loki:3100"
     ports:
       - "6006:6006"
@@ -269,10 +283,12 @@ services:
     build:
       context: .
       dockerfile: src/Infrastructure/Gateway/Finance.Gateway/Dockerfile
+    volumes:
+      - ./src/Infrastructure/Gateway/Finance.Gateway/appsettings.json.template:/app/appsettings.json:ro
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_URLS: http://+:6000
-      HealthChecks__AuthApi: "http://warehouse-auth-api:5001"
+      Kestrel__Endpoints__Http__Url: http://+:6000
+      HealthChecks__AuthApi: "http://auth-api:8080"
       HealthChecks__AccountsApi: "http://finance-accounts-api:6001"
       HealthChecks__NomenclatureApi: "http://finance-nomenclature-api:6009"
       HealthChecks__EventLogApi: "http://finance-eventlog-api:6008"
@@ -280,7 +296,7 @@ services:
       HealthChecks__InvoicesApi: "http://finance-invoices-api:6005"
       HealthChecks__PeriodsApi: "http://finance-periods-api:6002"
       HealthChecks__PaymentsApi: "http://finance-payments-api:6006"
-      ReverseProxy__Clusters__auth-cluster__Destinations__auth-api__Address: "http://warehouse-auth-api:5001"
+      ReverseProxy__Clusters__auth-cluster__Destinations__auth-api__Address: "http://auth-api:8080"
       ReverseProxy__Clusters__accounts-cluster__Destinations__accounts-api__Address: "http://finance-accounts-api:6001"
       ReverseProxy__Clusters__nomenclature-cluster__Destinations__nomenclature-api__Address: "http://finance-nomenclature-api:6009"
       ReverseProxy__Clusters__eventlog-cluster__Destinations__eventlog-api__Address: "http://finance-eventlog-api:6008"
