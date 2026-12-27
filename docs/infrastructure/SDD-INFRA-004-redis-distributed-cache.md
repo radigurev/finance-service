@@ -26,7 +26,7 @@ This spec defines the Redis distributed-cache layer used by every Finance micros
 **In scope:**
 - `ICacheService<T>` with `GetOrSetAsync(key, factory, ttl?, ct)`, `RemoveAsync(key, ct)`, `RemoveByPatternAsync(prefixedPattern, ct)`
 - `RedisCacheService` over StackExchange.Redis `IConnectionMultiplexer`; System.Text.Json serialization (v1)
-- DI extension `services.AddFinanceRedisCache(configuration)` — registers `IConnectionMultiplexer` (lazy) + `ICacheService<>`; startup validates `ConnectionStrings:Redis`
+- DI extension `services.AddFinanceRedisCache(configuration)` — registers `IConnectionMultiplexer` (lazy) + `ICacheService<>` + the `IDistributedCache` that the shared permission check needs (SDD-INT-AUTH-001), under the `warehouse:` key prefix auth-service clears; startup validates `ConnectionStrings:Redis`
 - Standard key convention: `{service}:{entity}:all`, `:{id}`, `:byCode:{code}`, `:filter:{sha256}` (see §2.1)
 - TTL conventions per data class (see §2.2)
 - Cache-aside pattern (v1 only) for reference data (chart of accounts, currencies, periods, posting rules, tax rates)

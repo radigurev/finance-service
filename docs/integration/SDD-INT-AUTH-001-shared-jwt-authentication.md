@@ -11,7 +11,7 @@
 
 Finance does NOT operate its own identity store. It validates JWTs issued by the standalone `auth-service` (a separate repository) using the shared `Warehouse.Auth.AspNetCore` NuGet package published to GitHub Packages. The same user accounts and bearer tokens that authenticate against Warehouse also authenticate against Finance.
 
-The auth-service exposes a permission catalogue and per-user permissions API; Finance services validate the user's permissions for each request by consulting that API (with Redis caching once the cache is wired in).
+The auth-service exposes a permission catalogue and per-user permissions API; Finance services validate the user's permissions for each request by consulting that API (with a Redis cache registered by `AddFinanceRedisCache`, SDD-INFRA-004).
 
 ## 2. Behavior
 

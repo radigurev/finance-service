@@ -1,6 +1,9 @@
 using Finance.Infrastructure.Caching;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NUnit.Framework;
 
 namespace Finance.Infrastructure.Stateful.Tests.Caching;
@@ -68,5 +71,32 @@ public sealed class CachingServiceCollectionExtensionsTests
         Assert.That(
             () => services.AddFinanceRedisCache(configuration),
             Throws.Nothing);
+    }
+
+    /// <summary>The shared permission check gets its distributed cache, on the key prefix auth-service clears.</summary>
+    [Test]
+    public void AddFinanceRedisCache_WithRedisConnectionString_RegistersPermissionCache()
+    {
+        // Arrange
+        ServiceCollection services = new();
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Redis"] = "localhost:6379,abortConnect=false"
+            })
+            .Build();
+
+        // Act
+        services.AddFinanceRedisCache(configuration);
+
+        // Assert
+        using ServiceProvider provider = services.BuildServiceProvider();
+        Assert.Multiple(() =>
+        {
+            Assert.That(provider.GetService<IDistributedCache>(), Is.Not.Null);
+            Assert.That(
+                provider.GetRequiredService<IOptions<RedisCacheOptions>>().Value.InstanceName,
+                Is.EqualTo("warehouse:"));
+        });
     }
 }

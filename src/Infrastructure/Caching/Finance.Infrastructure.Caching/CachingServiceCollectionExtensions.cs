@@ -14,10 +14,14 @@ namespace Finance.Infrastructure.Caching;
 /// </summary>
 public static class CachingServiceCollectionExtensions
 {
+    /// <summary>Key prefix under which auth-service caches and clears user permissions.</summary>
+    private const string SharedPermissionCachePrefix = "warehouse:";
+
     /// <summary>
-    /// Registers the lazy Redis <see cref="IConnectionMultiplexer"/>, the cache-key validator, and the
-    /// open-generic <see cref="ICacheService{T}"/>. Validates at registration time that
-    /// <c>ConnectionStrings:Redis</c> is present (SDD-INFRA-004 §3).
+    /// Registers the lazy Redis <see cref="IConnectionMultiplexer"/>, the cache-key validator, the
+    /// open-generic <see cref="ICacheService{T}"/>, and the distributed cache of the shared permission
+    /// check. Validates at registration time that <c>ConnectionStrings:Redis</c> is present
+    /// (SDD-INFRA-004 §3).
     /// </summary>
     /// <param name="services">The service collection to register into.</param>
     /// <param name="configuration">The application configuration carrying <c>ConnectionStrings:Redis</c>.</param>
@@ -35,6 +39,11 @@ public static class CachingServiceCollectionExtensions
         services.AddSingleton<IConnectionMultiplexer>(_ => CreateLazyMultiplexer(connectionString));
         services.AddSingleton<ICacheKeyValidator, CacheKeyValidator>();
         services.AddSingleton(typeof(ICacheService<>), typeof(RedisCacheService<>));
+        services.AddStackExchangeRedisCache(options =>
+        {
+            options.Configuration = connectionString;
+            options.InstanceName = SharedPermissionCachePrefix;
+        });
 
         return services;
     }
