@@ -18,6 +18,9 @@ public sealed class FakePeriodReadClient : IPeriodReadClient
     private bool _noPeriodForDate;
     private bool _unreachable;
 
+    /// <summary>The dates looked up so far, in call order.</summary>
+    public List<DateTimeOffset> RequestedDates { get; } = [];
+
     /// <summary>Configures the next lookup to resolve to an <c>Open</c> period (the default).</summary>
     public void ReturnsOpenPeriod()
     {
@@ -51,6 +54,8 @@ public sealed class FakePeriodReadClient : IPeriodReadClient
     /// <inheritdoc />
     public async Task<FiscalPeriodDto> GetByDateAsync(DateTimeOffset date, CancellationToken cancellationToken)
     {
+        RequestedDates.Add(date);
+
         if (_unreachable)
         {
             throw new HttpRequestException("Periods service unreachable (test fixture).");

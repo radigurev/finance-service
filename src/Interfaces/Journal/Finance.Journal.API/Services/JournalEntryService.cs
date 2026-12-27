@@ -38,6 +38,7 @@ public sealed class JournalEntryService
 
     private readonly IJournalEntryValidator _validator;
     private readonly IWorkflowEngine<JournalEntry> _workflow;
+    private readonly IPostingPeriodGuard _periodGuard;
     private readonly ISequenceGenerator _sequence;
     private readonly IAuditService _audit;
     private readonly IPublishEndpoint _publishEndpoint;
@@ -49,6 +50,7 @@ public sealed class JournalEntryService
     /// <param name="correlation">The ambient correlation-id accessor.</param>
     /// <param name="validator">The double-entry validation surface (SDD-FIN-001).</param>
     /// <param name="workflow">The journal-entry workflow engine (SDD-INFRA-008).</param>
+    /// <param name="periodGuard">The fiscal-period guard consulted before a reversal (SDD-FIN-002 §2.7).</param>
     /// <param name="sequence">The gapless sequence generator (SDD-INFRA-003).</param>
     /// <param name="audit">The write-path audit service (SDD-AUDIT-001).</param>
     /// <param name="publishEndpoint">The transactional-outbox publish endpoint (SDD-INFRA-006).</param>
@@ -59,6 +61,7 @@ public sealed class JournalEntryService
         ICorrelationIdAccessor correlation,
         IJournalEntryValidator validator,
         IWorkflowEngine<JournalEntry> workflow,
+        IPostingPeriodGuard periodGuard,
         ISequenceGenerator sequence,
         IAuditService audit,
         IPublishEndpoint publishEndpoint,
@@ -67,6 +70,7 @@ public sealed class JournalEntryService
     {
         _validator = validator;
         _workflow = workflow;
+        _periodGuard = periodGuard;
         _sequence = sequence;
         _audit = audit;
         _publishEndpoint = publishEndpoint;
@@ -248,6 +252,13 @@ public sealed class JournalEntryService
         if (!tokenResult.IsSuccess)
         {
             return Result<JournalEntryDto>.Failure(tokenResult.ErrorCode!, tokenResult.Detail);
+        }
+
+        Result periodResult =
+            await _periodGuard.EnsurePostableAsync(original.EntryDate, cancellationToken).ConfigureAwait(false);
+        if (!periodResult.IsSuccess)
+        {
+            return Result<JournalEntryDto>.Failure(periodResult.ErrorCode!, periodResult.Detail);
         }
 
         return await ReverseInTransactionAsync(original, request.Reason, cancellationToken).ConfigureAwait(false);

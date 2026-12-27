@@ -128,6 +128,7 @@ export const en = {
     deleted: 'Draft entry deleted.',
     posted: 'Journal entry posted.',
     reversed: 'Journal entry reversed.',
+    reversePeriodClosedHint: 'The reversing entry keeps the original entry date, so that fiscal period must be open. Reopen it first, then reverse.',
     empty: 'No journal entries yet.',
     emptyHint: 'Record the first balanced entry to start the ledger.',
     validation: {

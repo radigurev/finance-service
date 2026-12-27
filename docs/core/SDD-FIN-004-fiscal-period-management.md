@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 11 — fiscal-period core model + lifecycle (`Open ⇄ Closed`) via `IWorkflowEngine<FiscalPeriod>`; period generation per fiscal year; the date→period status lookup that **fulfills** the SDD-FIN-002 `IPostingPeriodGuard` seam (activating the dormant `POSTING_PERIOD_CLOSED` rule); reference-data caching of period status; `FiscalPeriodClosedEvent`/`FiscalPeriodReopenedEvent` via the transactional outbox. **Deferred:** country-aligned (non-calendar) fiscal-year start + 13th/adjustment period → SDD-CTRY-001; FX revaluation/period-end valuation at close → SDD-FIN-005; year-end close / retained-earnings roll-forward → a later batch; the period-close *checklist* (sub-ledger reconciliation gates) → a later batch.)
 > Owner: Finance
-> Last updated: 2026-06-03
+> Last updated: 2026-12-27
 > Category: Core
 > Service: `Finance.Periods.API` — port **6002**, database `finance_periods`, schema `periods`
 > Related: SDD-FIN-002 (Journal Entry Lifecycle — **this spec fulfills its `IPostingPeriodGuard` extension seam** and activates the dormant `POSTING_PERIOD_CLOSED` rejection; see §2.7 and §7), SDD-INFRA-008 (Workflow Engine — `IWorkflowEngine<FiscalPeriod>`, `AllowedNextStates`, guards, status history, RowVersion), SDD-AUDIT-001 (immutable audit trail — close/reopen are SENSITIVE ops requiring a `Reason`), SDD-INFRA-004 (Redis cache — period status is reference data; cache + invalidate on state change; fall through to DB when Redis is down), SDD-INFRA-006 (transactional outbox + idempotency — close/reopen events), SDD-INFRA-009 (base service/controller, `Result<T>`), SDD-INFRA-005 (list filtering/paging), SDD-INFRA-007 (cross-aggregate / workflow guards — out-of-order close, no-overlap), SDD-INFRA-001 (correlation, ProblemDetails, error-code mapping), SDD-INT-AUTH-001 (shared JWT auth / RBAC), SDD-OBS-001 (observability), SDD-NOM-001 / SDD-FIN-002 (the Refit-through-gateway `GatewayReferenceDataReader` cross-service-read convention this spec's guard follows), SDD-CTRY-001 (future — country fiscal-year start), SDD-FIN-005 (future — FX revaluation at close)
@@ -108,6 +108,7 @@ Two responsibilities distinguish it from a plain CRUD reference service:
   - **Periods service unreachable / any non-404 upstream error** → `Result.Failure(JournalErrorCodes.POSTING_PERIOD_CLOSED)` — **fail closed** (block posting), matching the `GatewayReferenceDataReader` fail-closed convention. Financial safety over availability (resolved decision §7).
 - The DI registration of `IPostingPeriodGuard` in `Finance.Journal.API/Program.cs` MUST switch from `AlwaysOpenPostingPeriodGuard` to `GatewayPostingPeriodGuard`; the Journal **posting code is untouched** (the seam is the only change point, per SDD-FIN-002 §2.7). The Journal test suite's existing `Post_ClosedPeriod_ReturnsPostingPeriodClosed_WhenGuardRejects` (SDD-FIN-002 §6.1) becomes reachable through the real guard via a faked Periods reader.
 - This fulfillment touches **two services in the same batch**: the new `Finance.Periods.API` AND `Finance.Journal.API` (guard swap + Refit client + handler-chain registration). The implementor MUST NOT add a cross-database join — the Journal service reads period status only through the gateway Refit client (Plan §8 forbids cross-DB joins).
+- The same guard also covers reversal (SDD-FIN-002 §2.6 step 0), so a `Closed` period blocks every `Posted` insert (CHG-FIX-004).
 
 ### 2.8 Reference-read caching (MUST — SDD-INFRA-004)
 - Period status is **reference data** and MUST be cacheable. The date→status lookup (§2.6) and a full open/closed status map for dropdowns MAY be cached under the bounded `finance-periods:` prefix (e.g. `finance-periods:by-date:{yyyy-MM-dd}`, `finance-periods:status:{fiscalYear}`).
@@ -152,7 +153,7 @@ Two responsibilities distinguish it from a plain CRUD reference service:
 - **Generate a year that already has periods.** MUST return `DUPLICATE_PERIOD` and create nothing (no partial set).
 - **Generate overlapping ranges / create an overlapping period.** MUST return `OVERLAPPING_PERIOD`.
 - **Concurrent close of the same period.** Two simultaneous closes — one MUST win; the other MUST fail with `CONCURRENT_MODIFICATION` (RowVersion mismatch).
-- **Posting into a closed period (cross-service, via §2.7).** The Journal `Draft → Posted` path MUST return `POSTING_PERIOD_CLOSED` when the Periods lookup reports `Closed`, `NO_PERIOD_FOR_DATE`, or is unreachable (fail-closed).
+- **Posting into a closed period (cross-service, via §2.7).** The Journal `Draft → Posted` path and reversal (over the original's `EntryDate`) MUST return `POSTING_PERIOD_CLOSED` when the Periods lookup reports `Closed`, `NO_PERIOD_FOR_DATE`, or is unreachable (fail-closed).
 
 ## 3. Validation Rules
 

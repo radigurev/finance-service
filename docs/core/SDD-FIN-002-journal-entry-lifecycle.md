@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 10 — manual journal entries: double-entry invariants + Draft→Posted→Reversed lifecycle. Period-lock guard is an extension seam pending SDD-FIN-004; posting rules (FIN-006) and GL/trial-balance (FIN-003) are deferred.)
 > Owner: Finance
-> Last updated: 2026-06-03
+> Last updated: 2026-12-27
 > Category: Core
 > Service: `Finance.Journal.API` — port **6004**, database `finance_journal`
 > Related: SDD-FIN-001 (Double-Entry Engine — the `JournalEntry`/`JournalEntryLine` entities and invariants this lifecycle operates on), SDD-INFRA-008 (Workflow Engine — `IWorkflowEngine<JournalEntry>`, `AllowedNextStates`, guards, status history, RowVersion), SDD-INFRA-006 (transactional outbox — posting/reversal events), SDD-INFRA-009 (base service/controller, `Result<T>`), SDD-INFRA-003 (gapless `JE` numbering), SDD-AUDIT-001 (audit-first; Posted is immutable), SDD-INFRA-001 (correlation, ProblemDetails), SDD-INFRA-005 (list filtering/paging), SDD-INFRA-007 (cross-aggregate guards), SDD-INT-AUTH-001 (RBAC), SDD-ACCT-001 (postable accounts), SDD-NOM-001 (currencies), SDD-FIN-004 (Fiscal Period Management — DEFERRED; the period-lock guard is an extension seam here), SDD-FIN-003 (GL & Trial Balance — future), SDD-FIN-006 (Posting Engine — future)
@@ -98,6 +98,7 @@ Two principles govern the lifecycle:
 - The target entry MUST be `Posted`; reversing a `Draft` (`ENTRY_NOT_DRAFT` is the wrong direction — a draft is deleted/edited, not reversed) or an already-`Reversed` entry MUST be rejected with `INVALID_JOURNAL_STATE_TRANSITION`.
 - A non-empty `Reason` MUST be supplied; a missing reason MUST yield `REVERSAL_REASON_REQUIRED` (reversal is on SDD-AUDIT-001's mandatory-`Reason` list).
 - Reversal MUST NOT mutate the original entry's lines. Instead it MUST, within a single SaveChanges/outbox transaction:
+  0. **Period pre-check (CHG-FIX-004).** `ReverseAsync` MUST call `IPostingPeriodGuard.EnsurePostableAsync(original.EntryDate, ct)` and MUST fail with `POSTING_PERIOD_CLOSED` (409) when it does not succeed. The evaluated date is `original.EntryDate`, never the request or clock time. The check runs BEFORE the `Posted → Reversed` transition, the number allocation, any audit row and the outbox enqueue: a rejected reversal leaves the original `Posted`, consumes no `JE` number, writes no audit row and publishes no event. The reversing entry MUST keep `EntryDate = original.EntryDate` and MUST NOT be re-dated, so a closed period is resolved only by reopening it (SDD-FIN-004 §2.5).
   1. Create a **new** `JournalEntry` whose lines are the **sign-flipped** lines of the original — each original debit becomes a credit of the same amount and vice-versa (transactional and base amounts both flipped to the opposite side), preserving currency and rate. The new entry MUST satisfy the SDD-FIN-001 balance invariant by construction (a balanced entry's mirror is balanced).
   2. Set the new entry's `ReversesEntryId` to the original's `Id`, and set the new entry's `Status = Posted` (a reversal is posted immediately — it does not pass through `Draft`).
   3. Assign the new entry a fresh gapless `JE` `EntryNumber`, stamp `PostedAt`/`PostedBy`.
@@ -105,9 +106,12 @@ Two principles govern the lifecycle:
   5. Write audit rows for BOTH entries, audit-first (before the outbox): a `StateChange` on the **original** (`EventType = "JournalEntryReversed"`, non-null `BeforeJson` = pre-reversal snapshot, with the `Reason`), and a **`Create`** row on the **reversal** entry (`EventType = "JournalEntryPosted"`, `BeforeJson = null`). The reversal entry has no prior state, so its audit row MUST be `AuditOperation.Create` — `StateChange` with a null `BeforeJson` violates the SDD-AUDIT-001 §3 invariant and is rejected. (See `CHG-FIX-002`.)
   6. Enqueue `JournalEntryReversedEvent` to the outbox (carrying the original id, the reversal id, the reason; atomic with the DB write).
   7. Append status-history rows and increment `RowVersion` on the original; the reversal entry's history starts at `Posted`.
+- The pre-check applies to every caller of `ReverseAsync`. A reversal consumer MUST treat an already-`Reversed` linked entry as a success no-op before calling it, so a replay is never dead-lettered by this guard.
+- The period lookup carries the caller's token, so the caller also needs `finance.period:read`; without it an open period is reported as closed.
+- **Known gap (CHG-FIX-008):** the `PaymentReversedEvent` consumer has no token for the lookup, so the guard fails closed and every consume of a still-`Posted` entry is dead-lettered, open periods included. The payment is `Reversed` while its entry stays `Posted`; an operator reverses the entry through `POST /{id}/reverse`, and a replay then ends in the no-op.
 
 ### 2.7 Posting-period guard seam (MUST — deferred dependency on SDD-FIN-004)
-- The `Draft → Posted` transition MUST consult an `IPostingPeriodGuard` (or equivalently-named) abstraction: `Task<Result> EnsurePostableAsync(DateTimeOffset entryDate, CancellationToken ct)`.
+- Every transition that results in a `Posted` row MUST consult an `IPostingPeriodGuard` abstraction, `Task<Result> EnsurePostableAsync(DateTimeOffset entryDate, CancellationToken ct)`: `Draft → Posted` through the workflow guard (§2.2), and reversal through an explicit pre-check in `ReverseAsync` (§2.6 step 0), because the reversing entry never passes through the workflow engine. The guard fails closed (SDD-FIN-004 §2.7), so an unreachable or erroring Periods service also blocks reversals.
 - A default implementation `AlwaysOpenPostingPeriodGuard` MUST be registered that returns `Result.Success()` for every date. This makes posting work end-to-end while SDD-FIN-004 is unbuilt.
 - When SDD-FIN-004 ships, it MUST supply the real implementation that looks up the fiscal period for `entryDate` and returns `Result.Failure(JournalErrorCodes.POSTING_PERIOD_CLOSED)` when the period is `Closed` or `Locked`. The seam is the ONLY extension point — no change to the posting code is required.
 - `POSTING_PERIOD_CLOSED` MUST be defined in `JournalErrorCodes` now (so the seam, the error mapping, and the test stub exist) even though the default guard never returns it in this batch.
@@ -140,6 +144,7 @@ Two principles govern the lifecycle:
 - **Reversing an already-reversed entry.** MUST return `INVALID_JOURNAL_STATE_TRANSITION` (`Reversed` is terminal; reverse the reversal entry instead if a correction is needed).
 - **Reversal without a reason.** MUST return `REVERSAL_REASON_REQUIRED` before any number is allocated or any row is written.
 - **Posting into a closed period (post-FIN-004).** MUST return `POSTING_PERIOD_CLOSED`; with the Batch-10 default always-open guard this path is unreachable but the code and test stub MUST exist.
+- **Reversing an entry whose `EntryDate` is in a closed period.** MUST return `POSTING_PERIOD_CLOSED` (409), as for a date with no period or an unreachable Periods service, and change nothing (§2.6 step 0). Reopen the period (SDD-FIN-004 §2.5), then reverse.
 - **Concurrent post of the same draft.** Two simultaneous posts of one draft — one MUST win; the other MUST fail with `CONCURRENT_MODIFICATION` (RowVersion mismatch via `SaveWithConcurrencyCheck`).
 - **Edit/delete a posted entry.** `PUT`/`DELETE` on a `Posted`/`Reversed` entry MUST return `CANNOT_EDIT_POSTED_ENTRY`.
 
@@ -159,6 +164,7 @@ Two principles govern the lifecycle:
 |---|---|---|
 | Draft → Posted | SDD-FIN-001 balance + postability + currency surface | `UNBALANCED_ENTRY`, `ACCOUNT_NOT_POSTABLE`, `INVALID_LINE_CURRENCY`, `INVALID_LINE_BASE_AMOUNT` |
 | Draft → Posted | `IPostingPeriodGuard` (default always-open; real check via SDD-FIN-004) | `POSTING_PERIOD_CLOSED` |
+| Posted → Reversed (inserts a `Posted` reversing row) | `IPostingPeriodGuard` over the original's `EntryDate`, pre-check in `ReverseAsync` (§2.6) | `POSTING_PERIOD_CLOSED` |
 | any illegal transition | `IWorkflowEngine<JournalEntry>` `AllowedNextStates` | `INVALID_JOURNAL_STATE_TRANSITION` |
 
 ### 3.3 State-based
@@ -181,7 +187,7 @@ All errors are RFC-7807 ProblemDetails per SDD-INFRA-001 (`title` = code, `detai
 | `ENTRY_NOT_DRAFT` | 409 | Post attempted on a non-`Draft` entry | Conflict (state) |
 | `CANNOT_EDIT_POSTED_ENTRY` | 409 | Update/delete attempted on a `Posted`/`Reversed` entry | Conflict (immutability) |
 | `INVALID_JOURNAL_STATE_TRANSITION` | 409 | Transition not in `AllowedNextStates` (e.g., reverse a draft / re-reverse) | Conflict (workflow) |
-| `POSTING_PERIOD_CLOSED` | 409 | `EntryDate` falls in a closed/locked period (real check deferred to SDD-FIN-004) | Conflict (period) |
+| `POSTING_PERIOD_CLOSED` | 409 | Post: the entry's `EntryDate` is in a closed period. Reverse: the original's `EntryDate` is in a closed period. Both: the date has no period, or the Periods service cannot confirm it is open | Conflict (period) |
 | `REVERSAL_REASON_REQUIRED` | 400 | Reverse called without a non-empty `Reason` | Validation |
 | `CONCURRENT_MODIFICATION` | 409 | Stale `RowVersion` on update/post/reverse | Conflict (concurrency) |
 | `UNBALANCED_ENTRY` | 400 | (from SDD-FIN-001) post-time balance re-check failed | Validation (balance) |
@@ -192,7 +198,7 @@ All errors are RFC-7807 ProblemDetails per SDD-INFRA-001 (`title` = code, `detai
 
 `INVALID_JOURNAL_STATE_TRANSITION` is the Journal-domain alias surfaced to clients for the workflow engine's generic `INVALID_STATE_TRANSITION` (SDD-INFRA-008 §4); the service translates the engine's failure code to the domain code so journal responses are self-describing. (Resolved decision §7.)
 
-**Frontend obligation (no frontend in this batch).** Every code above MUST get a matching `errors.<CODE>` entry in BOTH `frontend/src/shared/i18n/locales/en.ts` and `bg.ts` in the same PR as the journal frontend (SDD-UI-001). Backend-only this batch; recorded for the frontend phase.
+**Frontend obligation (no frontend in this batch).** Every code above MUST get a matching `errors.<CODE>` entry in BOTH `frontend/src/shared/i18n/locales/en.ts` and `bg.ts` in the same PR as the journal frontend (SDD-UI-001). Backend-only this batch; recorded for the frontend phase. The journal reverse action MUST add the reopen-the-period hint (`journal.reversePeriodClosedHint`, EN and BG) to a `POSTING_PERIOD_CLOSED` error.
 
 Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD-FIN-001): `UNBALANCED_ENTRY`, `LINE_DEBIT_AND_CREDIT_SET`, `LINE_HAS_NO_AMOUNT`, `ACCOUNT_NOT_POSTABLE`, `INVALID_LINE_CURRENCY`, `INVALID_LINE_BASE_AMOUNT`, `INVALID_ENTRY_DATE`, `MIN_TWO_LINES_REQUIRED`, `ENTRY_NOT_DRAFT`, `CANNOT_EDIT_POSTED_ENTRY`, `INVALID_JOURNAL_STATE_TRANSITION`, `POSTING_PERIOD_CLOSED`, `REVERSAL_REASON_REQUIRED`, `JOURNAL_ENTRY_NOT_FOUND`. `CONCURRENT_MODIFICATION` is referenced from `CommonErrorCodes` (single source, SDD-INFRA-008/009) — NOT redefined.
 
@@ -201,6 +207,7 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 `/api/v1/journal-entries/*` is the v1 surface: `POST` (create draft), `PUT` (update draft), `DELETE` (delete draft), `POST /{id}/post`, `POST /{id}/reverse`, `GET` (list), `GET /{id}`.
 
 - **v1 — Initial specification (Batch 10).** Manual journal entries: `Draft → Posted → Reversed` via `IWorkflowEngine<JournalEntry>`; gapless `JE` numbering at posting; audit-first → outbox `JournalEntryPostedEvent` / `JournalEntryReversedEvent`; sign-flipped reversal linked by `ReversesEntryId`; `Posted` immutable; `IPostingPeriodGuard` seam defaulting to always-open.
+- **v1, CHG-FIX-004 (2026-12-27), BREAKING.** `POST /{id}/reverse` returns 409 `POSTING_PERIOD_CLOSED` where it returned 200 when the original's period is closed, missing or unconfirmed. It stays on `/api/v1/` because it closes a defect against the period-close invariant (SDD-FIN-004); no state, error-code, event or database change. Runbooks that correct historical entries must reopen the period first.
 - **Deferred (future versions / specs):**
   - **Period lock** — SDD-FIN-004 supplies the real `IPostingPeriodGuard` and activates `POSTING_PERIOD_CLOSED`. This is purely additive (the seam and error code already exist) — no version bump, no contract change.
   - **Rule-derived posting** — SDD-FIN-006 adds a posting endpoint that derives lines from a document; this spec's manual surface is unchanged.
@@ -280,6 +287,22 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 | `Post_Returns409_WhenAlreadyPosted` | [Integration] |
 | `Update_Returns409_WhenEntryPosted` | [Integration] |
 | `Endpoint_Returns403_WhenPermissionMissing` | [Integration] |
+
+### 6.6 Reversal period guard (CHG-FIX-004)
+
+| Test name | Kind |
+|---|---|
+| `Reverse_OriginalEntryDateInClosedPeriod_ReturnsPostingPeriodClosed` | [Unit] |
+| `Reverse_ClosedPeriod_LeavesOriginalPosted_NoTransition` | [Unit] |
+| `Reverse_ClosedPeriod_AllocatesNoSequenceNumber` | [Unit] |
+| `Reverse_ClosedPeriod_WritesNoAuditRow_AndEnqueuesNoEvent` | [Unit] |
+| `Reverse_EvaluatesPeriodGuardOverOriginalEntryDate_NotRequestDate` | [Unit] |
+| `Reverse_NoPeriodForOriginalEntryDate_ReturnsPostingPeriodClosed` | [Unit] |
+| `Reverse_PeriodsServiceUnreachable_FailsClosed_ReturnsPostingPeriodClosed` | [Unit] |
+| `Reverse_OpenPeriod_StillPostsSignFlippedEntry_WithOriginalEntryDate` | [Unit] |
+| `Integration_ReverseIntoClosedPeriod_Returns409PostingPeriodClosed` | [Integration] |
+| `Integration_ReverseAfterPeriodReopened_Returns200` | [Integration] |
+| `Integration_ReverseInvoiceDerivedEntryInClosedPeriod_Returns409` | [Integration] |
 
 ## 7. Resolved Decisions & Open Items
 

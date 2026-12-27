@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { notification } from '@/shared/notifications/notification';
-import { getApiErrorMessage } from '@/shared/utils/getApiErrorMessage';
+import { getApiErrorCode, getApiErrorMessage } from '@/shared/utils/getApiErrorMessage';
 import {
   createJournalEntry,
   deleteJournalEntry,
@@ -98,7 +98,14 @@ export function useJournalMutations(): UseJournalMutations {
       await invalidate();
       notification.success(t('journal.reversed'));
     },
-    onError: (err) => notification.error(getApiErrorMessage(err, t))
+    onError: (err) => {
+      const message: string = getApiErrorMessage(err, t);
+      if (getApiErrorCode(err) === 'POSTING_PERIOD_CLOSED') {
+        notification.error(`${message} ${t('journal.reversePeriodClosedHint')}`);
+        return;
+      }
+      notification.error(message);
+    }
   });
 
   return {

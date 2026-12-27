@@ -2,7 +2,7 @@
 
 > Created: 2026-08-05
 > Author: adversarial spec review (Payments batch — round 2)
-> Status: Proposed
+> Status: Implemented
 > Related specs: SDD-FIN-002 (Journal Entry Lifecycle — authoritative for reversal, §2.6/§2.7), SDD-FIN-004 (Fiscal Period Management — the violated close invariant), SDD-FIN-003 (General Ledger / Trial Balance — consumer), SDD-INV-001 (Invoice Lifecycle — affected document type), SDD-PAY-001 (Payment Recording Lifecycle — partial mitigation, §2.7/§2.9/§3.2), SDD-AUDIT-001 (immutability / audit narrative)
 > Originating ticket: adversarial review of the SDD-PAY-001/-002/-003 batch — round-2 finding V2 (deeper defect) recorded per V11
 
@@ -143,7 +143,7 @@ No database change. No new error code (`POSTING_PERIOD_CLOSED` already exists in
 
 ## 12. Status
 
-**Proposed.** No code, no system spec, and no test changed by this document. Recommended sequencing: schedule immediately after the Payments batch, before any environment closes its first production period, and before SDD-INV-001 §2.7's offset-driven reversal is implemented.
+**Implemented (2026-12-27).** Pre-check in `JournalEntryService.ReverseAsync`; the optional `→ Reversed` workflow branch was not added. Divergence from CLAUDE.md §0.3: the check is in the service, not in an `IChainValidator`, because the reversing row never passes through the workflow engine. The `PaymentReversedEvent` consumer's missing token is recorded as `CHG-FIX-008`.
 
 ## 13. Open questions
 

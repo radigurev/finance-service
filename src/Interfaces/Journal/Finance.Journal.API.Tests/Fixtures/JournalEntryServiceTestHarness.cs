@@ -120,21 +120,22 @@ public sealed class JournalEntryServiceTestHarness
         WorkflowEngine<JournalEntry> workflow = BuildWorkflow(periodGuardMock.Object);
 
         JournalEntryServiceTestHarness harness = BuildWithDependencies(
-            db, mapper, validator, workflow, referenceData, periodGuardMock, recordedAudits, publishedEvents);
+            db, mapper, validator, workflow, periodGuardMock.Object, referenceData, periodGuardMock, recordedAudits,
+            publishedEvents);
 
         return harness;
     }
 
     /// <summary>
-    /// Builds a harness whose workflow engine uses the supplied <paramref name="periodGuard"/> in place of
-    /// the default mocked guard. Used by the SDD-FIN-004 §6.4 seam test to inject the real
+    /// Builds a harness whose workflow engine and service use the supplied <paramref name="periodGuard"/> in
+    /// place of the default mocked guard. Used by the SDD-FIN-004 §6.4 seam test to inject the real
     /// <c>GatewayPostingPeriodGuard</c> (wired to a faked Periods reader) so the dormant Batch-10
-    /// <c>POSTING_PERIOD_CLOSED</c> rule is exercised end-to-end through the live posting path
+    /// <c>POSTING_PERIOD_CLOSED</c> rule is exercised end-to-end through the live posting and reversal paths
     /// (SDD-FIN-002 §2.7). The harness's <see cref="PeriodGuardMock"/> is left at its default for callers
     /// that do not use it.
     /// </summary>
     /// <param name="db">The SQLite-backed journal context.</param>
-    /// <param name="periodGuard">The real posting-period guard to wire into the workflow engine.</param>
+    /// <param name="periodGuard">The real posting-period guard to wire into the workflow engine and the service.</param>
     /// <returns>A wired harness driving the supplied guard.</returns>
     public static JournalEntryServiceTestHarness BuildWithGuard(JournalDbContext db, IPostingPeriodGuard periodGuard)
     {
@@ -163,7 +164,8 @@ public sealed class JournalEntryServiceTestHarness
         WorkflowEngine<JournalEntry> workflow = BuildWorkflow(periodGuard);
 
         return BuildWithDependencies(
-            db, mapper, validator, workflow, referenceData, periodGuardMock, recordedAudits, publishedEvents);
+            db, mapper, validator, workflow, periodGuard, referenceData, periodGuardMock, recordedAudits,
+            publishedEvents);
     }
 
     private static JournalEntryServiceTestHarness BuildWithDependencies(
@@ -171,6 +173,7 @@ public sealed class JournalEntryServiceTestHarness
         IMapper mapper,
         JournalEntryValidator validator,
         WorkflowEngine<JournalEntry> workflow,
+        IPostingPeriodGuard periodGuard,
         FakeReferenceDataReader referenceData,
         Mock<IPostingPeriodGuard> periodGuardMock,
         List<AuditEntry> recordedAudits,
@@ -208,6 +211,7 @@ public sealed class JournalEntryServiceTestHarness
             new StubCorrelationIdAccessor(),
             validator,
             workflow,
+            periodGuard,
             sequenceMock.Object,
             auditMock.Object,
             publishMock.Object,

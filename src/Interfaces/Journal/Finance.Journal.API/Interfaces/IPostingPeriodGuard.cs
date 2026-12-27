@@ -4,7 +4,7 @@ namespace Finance.Journal.API.Interfaces;
 
 /// <summary>
 /// Extension seam for the fiscal-period lock (SDD-FIN-002 §2.7; SDD-FIN-004). The <c>Draft → Posted</c>
-/// transition consults this guard to ask whether the period for an entry's accounting date is open.
+/// transition and reversal consult this guard to ask whether the period for an entry's accounting date is open.
 /// Production registers <c>GatewayPostingPeriodGuard</c>, which performs the real period-status lookup and
 /// activates <c>POSTING_PERIOD_CLOSED</c> for closed/locked periods; <c>AlwaysOpenPostingPeriodGuard</c> is
 /// a test-only fallback that always allows posting. The only difference between environments is the DI

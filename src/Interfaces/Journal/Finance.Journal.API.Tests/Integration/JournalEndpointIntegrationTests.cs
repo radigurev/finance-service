@@ -4,6 +4,7 @@ using System.Text.Json;
 using Finance.Common.Enums;
 using Finance.Common.ErrorCodes;
 using Finance.IntegrationTesting;
+using Finance.Journal.API.Consumers;
 using Finance.Journal.API.Interfaces;
 using Finance.Journal.API.Tests.Integration.TestDoubles;
 using Finance.Journal.DBModel;
@@ -383,6 +384,87 @@ public sealed class JournalEndpointIntegrationTests
         Assert.That(problem!.Title, Is.EqualTo(JournalErrorCodes.POSTING_PERIOD_CLOSED));
     }
 
+    /// <summary>Reversing an entry in a closed period returns 409 POSTING_PERIOD_CLOSED and changes nothing.</summary>
+    [Test]
+    public async Task Integration_ReverseIntoClosedPeriod_Returns409PostingPeriodClosed()
+    {
+        // Arrange
+        _factory.PermissionState.Grant(CreatePermission, PostPermission, ReversePermission, ReadPermission);
+        HttpClient client = _factory.CreateAuthenticatedClient();
+        JournalEntryDto posted = await CreateAndPostAsync(client);
+        _periods.Status = FiscalPeriodStatus.Closed;
+
+        // Act
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/v1/journal-entries/{posted.Id}/reverse", BuildReverseRequest(posted));
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        JournalEntry? original = await FindEntryAsync(posted.Id);
+        bool hasReversal = await HasReversalAsync(posted.Id);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(problem!.Title, Is.EqualTo(JournalErrorCodes.POSTING_PERIOD_CLOSED));
+            Assert.That(original!.Status, Is.EqualTo(JournalEntryStatus.Posted));
+            Assert.That(hasReversal, Is.False);
+        });
+    }
+
+    /// <summary>The reversal rejected for a closed period succeeds unchanged once the period is reopened.</summary>
+    [Test]
+    public async Task Integration_ReverseAfterPeriodReopened_Returns200()
+    {
+        // Arrange
+        _factory.PermissionState.Grant(CreatePermission, PostPermission, ReversePermission, ReadPermission);
+        HttpClient client = _factory.CreateAuthenticatedClient();
+        JournalEntryDto posted = await CreateAndPostAsync(client);
+        ReverseJournalEntryRequest request = BuildReverseRequest(posted);
+
+        // Act
+        _periods.Status = FiscalPeriodStatus.Closed;
+        HttpResponseMessage whileClosed =
+            await client.PostAsJsonAsync($"/api/v1/journal-entries/{posted.Id}/reverse", request);
+        _periods.Status = FiscalPeriodStatus.Open;
+        HttpResponseMessage afterReopen =
+            await client.PostAsJsonAsync($"/api/v1/journal-entries/{posted.Id}/reverse", request);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileClosed.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(afterReopen.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        });
+    }
+
+    /// <summary>An invoice-derived entry cannot be reversed into its closed period (SDD-INV-001 §2.7).</summary>
+    [Test]
+    public async Task Integration_ReverseInvoiceDerivedEntryInClosedPeriod_Returns409()
+    {
+        // Arrange
+        _factory.PermissionState.Grant(CreatePermission, PostPermission, ReversePermission, ReadPermission);
+        HttpClient client = _factory.CreateAuthenticatedClient();
+        JournalEntryDto posted = await CreateAndPostAsync(client, BuildBalancedCreateRequest() with
+        {
+            EntryDate = new DateTimeOffset(2026, 3, 15, 0, 0, 0, TimeSpan.Zero),
+            SourceDocumentType = JournalSourceDocumentTypes.Invoice,
+            SourceDocumentId = Guid.NewGuid()
+        });
+        _periods.Status = FiscalPeriodStatus.Closed;
+
+        // Act
+        HttpResponseMessage response = await client.PostAsJsonAsync(
+            $"/api/v1/journal-entries/{posted.Id}/reverse", BuildReverseRequest(posted));
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(problem!.Title, Is.EqualTo(JournalErrorCodes.POSTING_PERIOD_CLOSED));
+        });
+    }
+
     /// <summary>The post endpoint returns 403 when the caller lacks finance.journal:post.</summary>
     [Test]
     public async Task Post_Returns403_WhenPostPermissionMissing()
@@ -446,21 +528,23 @@ public sealed class JournalEndpointIntegrationTests
 
     /// <summary>Creates a balanced draft through the API and returns its DTO.</summary>
     /// <param name="client">The authenticated HTTP client.</param>
+    /// <param name="request">The create request, or null for the default balanced one.</param>
     /// <returns>The created draft entry DTO.</returns>
-    private async Task<JournalEntryDto> CreateDraftAsync(HttpClient client)
+    private async Task<JournalEntryDto> CreateDraftAsync(HttpClient client, CreateJournalEntryRequest? request = null)
     {
         HttpResponseMessage response =
-            await client.PostAsJsonAsync("/api/v1/journal-entries", BuildBalancedCreateRequest());
+            await client.PostAsJsonAsync("/api/v1/journal-entries", request ?? BuildBalancedCreateRequest());
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JournalEntryDto>())!;
     }
 
     /// <summary>Creates a balanced draft and posts it through the API, returning the posted DTO.</summary>
     /// <param name="client">The authenticated HTTP client (must hold create + post permissions).</param>
+    /// <param name="request">The create request, or null for the default balanced one.</param>
     /// <returns>The posted entry DTO.</returns>
-    private async Task<JournalEntryDto> CreateAndPostAsync(HttpClient client)
+    private async Task<JournalEntryDto> CreateAndPostAsync(HttpClient client, CreateJournalEntryRequest? request = null)
     {
-        JournalEntryDto draft = await CreateDraftAsync(client);
+        JournalEntryDto draft = await CreateDraftAsync(client, request);
         PostJournalEntryRequest postRequest = new() { RowVersion = draft.RowVersion };
         HttpResponseMessage response =
             await client.PostAsJsonAsync($"/api/v1/journal-entries/{draft.Id}/post", postRequest);
@@ -491,6 +575,15 @@ public sealed class JournalEndpointIntegrationTests
         ]
     };
 
+    /// <summary>Builds a reverse request carrying the posted entry's row version.</summary>
+    /// <param name="posted">The posted entry to reverse.</param>
+    /// <returns>The reverse request.</returns>
+    private static ReverseJournalEntryRequest BuildReverseRequest(JournalEntryDto posted) => new()
+    {
+        Reason = "Wrong counterparty",
+        RowVersion = posted.RowVersion
+    };
+
     /// <summary>Builds a single base-currency journal line request.</summary>
     /// <param name="accountId">The target account id.</param>
     /// <param name="debit">The debit amount (also the base debit).</param>
@@ -518,6 +611,16 @@ public sealed class JournalEndpointIntegrationTests
             .AsNoTracking()
             .Include(entry => entry.Lines)
             .SingleOrDefaultAsync(entry => entry.Id == id);
+    }
+
+    /// <summary>Determines whether an entry reversing the given one exists.</summary>
+    /// <param name="originalId">The original entry identifier.</param>
+    /// <returns><see langword="true"/> when a reversing entry exists.</returns>
+    private async Task<bool> HasReversalAsync(Guid originalId)
+    {
+        using IServiceScope scope = _factory.Services.CreateScope();
+        JournalDbContext db = scope.ServiceProvider.GetRequiredService<JournalDbContext>();
+        return await db.JournalEntries.AsNoTracking().AnyAsync(entry => entry.ReversesEntryId == originalId);
     }
 
     /// <summary>Counts the rows in the MassTransit EF Core outbox table.</summary>
