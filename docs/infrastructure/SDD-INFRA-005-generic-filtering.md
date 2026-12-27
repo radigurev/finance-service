@@ -57,6 +57,8 @@ This spec defines `Finance.GenericFiltering`, a reusable library for translating
 
 **Query string (MUST — CHG-FIX-008).** List endpoints read the request from the query string, with `n` counted from 0: `Filters[n].Field`, `Filters[n].Operator`, `Filters[n].Value`, `Sort[n].Field`, `Sort[n].Direction`, `Page`, `PageSize`, `Search`. `Filters[n].Value` MUST reach the library as the text that was sent; the library converts it to the type of the property (§3). A filter in the query string has exactly one value, so `in` and `between` return `400 INVALID_FILTER_VALUE` there (§7).
 
+Two list endpoints use only `Page` and `PageSize` and ignore `Filters`, `Sort` and `Search`: `GET /api/v1/counterparty-balances` and `GET /api/v1/general-ledger/accounts/{accountId}`. For the second one this is a gap, because SDD-FIN-003 §2.3 requires the filter.
+
 ### 2.2 Property opt-in (MUST)
 - Only properties marked with `[Filterable]` MAY appear in `filters`. Others MUST return `400 INVALID_FILTER_FIELD`.
 - Only properties marked with `[Sortable]` MAY appear in `sort`. Others MUST return `400 INVALID_SORT_FIELD`.

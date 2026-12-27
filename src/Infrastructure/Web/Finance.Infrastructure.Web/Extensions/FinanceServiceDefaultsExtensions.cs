@@ -22,9 +22,9 @@ namespace Finance.Infrastructure.Web.Extensions;
 public static class FinanceServiceDefaultsExtensions
 {
     /// <summary>
-    /// Registers the Finance baseline services: correlation id (interface + HTTP accessor), ProblemDetails
-    /// customization, list-filter value binding, OpenTelemetry tracing, URL-segment API versioning
-    /// (v1 default), health checks, and the Swagger generator.
+    /// Registers the Finance baseline services: correlation id, ProblemDetails customization, list-filter
+    /// value binding, OpenTelemetry tracing, URL-segment API versioning (v1 default), health checks, and
+    /// the Swagger generator.
     /// </summary>
     /// <param name="services">The service collection to add registrations to.</param>
     /// <param name="configuration">The application configuration.</param>

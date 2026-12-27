@@ -28,7 +28,7 @@ The three Journal event consumers read accounts, currencies and period status th
 
 **Posting, second cause (found on 2026-12-27, once the token was fixed).**
 - The Posting Engine finds an account with `GET /api/v1/accounts?Filters[0].Field=Code&Filters[0].Operator=eq&Filters[0].Value=503`. The answer was 400 `INVALID_FILTER_VALUE` for every user, and `GatewayReferenceDataReader.cs:127-134` reported that as a missing account too.
-- `FilterCriterion.Value` is declared as `object?` (`src/Finance.GenericFiltering/Models/FilterCriterion.cs:18`), and ASP.NET Core does not fill such a property from a query string. All list endpoints share this; the year filter on the Periods screen failed the same way.
+- `FilterCriterion.Value` is declared as `object?` (`src/Finance.GenericFiltering/Models/FilterCriterion.cs:18`), and ASP.NET Core does not fill such a property from a query string. All list endpoints that filter share this; the year filter on the Periods screen failed the same way.
 
 **Documentation that contradicts the code.**
 - SDD-FIN-004 §2.7 (`:103`, `:330`) and `CLAUDE.md:135` name a `ServiceToServiceJwtHandler`. No such class exists in `src`.
@@ -38,7 +38,7 @@ The three Journal event consumers read accounts, currencies and period status th
 
 ### In scope
 - A token for the gateway reads made by `InvoiceConfirmedEventConsumer`, `PaymentConfirmedEventConsumer` and `PaymentReversedEventConsumer`.
-- The value of a filter in the query string of every list endpoint (SDD-INFRA-005 §2.1).
+- The value of a filter in the query string of every list endpoint that filters (SDD-INFRA-005 §2.1).
 
 ### Out of scope (explicit)
 - The period guard and the reversal logic (SDD-FIN-002 §2.6, CHG-FIX-004).
@@ -49,7 +49,7 @@ The three Journal event consumers read accounts, currencies and period status th
 2. A request made on behalf of a user MUST keep forwarding the user's token.
 3. A `PaymentReversedEvent` for a `Posted` entry in an open period MUST reverse it.
 4. If the period closed after the payment's own check (SDD-PAY-001 §2.7), the consume MUST still fail until the period is reopened.
-5. The value of a filter in the query string of a list endpoint MUST reach the filter, so that the account lookup of the Posting Engine returns the account with that code.
+5. The value of a filter in the query string of a list endpoint that filters MUST reach the filter, so that the account lookup of the Posting Engine returns the account with that code.
 
 ## 5. Affected Specs
 
@@ -69,7 +69,7 @@ None.
 
 ## 7. API Changes
 
-No new or changed endpoint, field or error code. A list filter with a value works; before, it returned 400 INVALID_FILTER_VALUE.
+No new or changed endpoint, field or error code. A list filter with a value works; before, it returned 400 `INVALID_FILTER_VALUE`. Two lists ignored filters before and still do: `GET /api/v1/general-ledger/accounts/{accountId}` and `GET /api/v1/counterparty-balances` (SDD-INFRA-005 §2.1).
 
 ## 8. Event Contract Changes
 
@@ -97,9 +97,9 @@ In every environment, in this order:
 1. In auth-service (Warehouse screens Roles and Users, or its API) create a role with exactly `finance.account:read`, `finance.nomenclature:read` and `finance.period:read`, for example `Finance Journal Service`, and an active user with that role, for example `finance_journal`. Role names allow letters, digits and spaces; user names letters, digits and underscores.
 2. Set `ServiceUser:Username` and `ServiceUser:Password` for Journal. In Docker: `JOURNAL_SERVICE_USERNAME` and `JOURNAL_SERVICE_PASSWORD` in `.env`.
 3. Deploy all Finance services. The filter fix is in the shared web library, and Journal depends on it in Accounts.
-4. Recover what failed before, at most about 20 messages a minute, because one posting makes 9 gateway reads and the gateway allows 200 requests a minute per caller:
+4. Recover what failed before, at most about 15 messages a minute, because posting an invoice makes 12 gateway reads (a payment 9) and the gateway allows 200 requests a minute per caller. Leave out a document whose entry was already made by hand on the Journal screen: Journal does not recognise that entry and posts a second one.
    - Payments still `Confirmed`: `POST /api/v1/payments/{id}/post`, which answers 409 `PAYMENT_POSTING_PENDING` and sends the event again. Never replay `PaymentConfirmedEvent_error`: for a payment that was posted this way and reversed later, the old message posts a second entry.
-   - Invoices: from `InvoiceConfirmedEvent_error` replay only the messages of invoices that are still `Confirmed`. For an invoice cancelled in the meantime the message posts an entry without a valid document (`CHG-FIX-005`).
+   - Invoices: stop Payments first, or it can take a replayed message and the invoice is never posted (§12). From `InvoiceConfirmedEvent_error` replay only the messages of invoices that are still `Confirmed`. For an invoice cancelled in the meantime the message posts an entry without a valid document (`CHG-FIX-005`). Start Payments again when the invoices are `Posted`; one without VAT stays `Confirmed` (§12). The replayed invoices get no open item in Payments.
    - Reversals: replay `PaymentReversedEvent_error`. An entry that is already `Reversed` is skipped.
 
 ## 12. Risks
@@ -108,7 +108,9 @@ In every environment, in this order:
 - Journal does not start without the two settings. A wrong password or a missing permission does not stop the start: the consumes fail and are dead-lettered, as before.
 - Documents without an active posting rule still fail with `POSTING_RULE_NOT_FOUND`; rule seeding is off by default (`CHG-ENH-003` §11).
 - A posting that fails at the period check leaves one draft entry per attempt (`PostingEngine.cs:202-216`). Until now the 401 came before the draft. Drafts do not count in the ledger.
-- Journal and Payments both have an `InvoiceConfirmedEventConsumer` on a queue of the same name, so a confirmed invoice reaches only one of them. Seen on 2026-12-27 with one invoice: Journal got the event, Payments did not. Not part of this fix.
+- Two queues are each read by two services, because the consumers have the same name, so a message reaches only one of the two. Not part of this fix.
+  - `InvoiceConfirmedEvent`, Journal and Payments (seen both ways in the UI test). If Journal takes the message, the invoice gets no open item in Payments. If Payments takes it, the invoice stays `Confirmed` without an entry; no message is left to replay, and `POST /api/v1/invoices/{id}/post` answers `INVOICE_NOT_CONFIRMED`.
+  - `InvoicePostedEvent`, Invoices and Payments (read in the code). If Payments takes the message, the entry is `Posted` but the invoice stays `Confirmed` and can still be cancelled. Payments has no open item for it, so the message ends in `InvoicePostedEvent_error`; replay it from there while Payments is stopped.
 - An invoice without VAT is still not posted: the tax line of its rule gets the amount 0 and is rejected with `LINE_HAS_NO_AMOUNT` (`PostingEngine.cs:153-170`, `JournalEntryLineRequestValidator.cs:17-20`). Read in the code, not part of this fix.
 
 ## 13. Open Questions
