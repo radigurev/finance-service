@@ -63,8 +63,8 @@ public sealed class ProjectionConsumerTestHarness
     /// <returns>A task completing when consumption finishes.</returns>
     public Task ConsumeAsync(InvoiceConfirmedEvent message)
     {
-        InvoiceConfirmedEventConsumer consumer = new(
-            Projection, NullLogger<InvoiceConfirmedEventConsumer>.Instance);
+        InvoiceConfirmedOpenItemConsumer consumer = new(
+            Projection, NullLogger<InvoiceConfirmedOpenItemConsumer>.Instance);
         return consumer.Consume(ContextFor(message));
     }
 
@@ -73,8 +73,8 @@ public sealed class ProjectionConsumerTestHarness
     /// <returns>A task completing when consumption finishes.</returns>
     public Task ConsumeAsync(InvoicePostedEvent message)
     {
-        InvoicePostedEventConsumer consumer = new(
-            Projection, NullLogger<InvoicePostedEventConsumer>.Instance);
+        InvoicePostedOpenItemConsumer consumer = new(
+            Projection, NullLogger<InvoicePostedOpenItemConsumer>.Instance);
         return consumer.Consume(ContextFor(message));
     }
 

@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 6 — operational event archive; consumes the 6 existing Finance events only)
 > Owner: Platform
-> Last updated: 2026-05-30
+> Last updated: 2026-12-30
 > Category: Infrastructure
 > Related: SDD-INFRA-005, SDD-INFRA-006, SDD-INFRA-009, SDD-OBS-001, SDD-AUDIT-001, SDD-INT-AUTH-001, SDD-INT-WH-001
 > Mirrors: Warehouse `SDD-EVTLOG-001`
@@ -23,7 +23,7 @@ Because EventLog only **archives** events that classified aggregates already aud
 - `EventLogEntry` append-only entity in schema `eventlog`
 - One MassTransit consumer per **existing Finance event type** — the 6 events already defined in `Finance.ServiceModel/Events/`: `AccountCreatedEvent`, `AccountUpdatedEvent`, `AccountDeactivatedEvent`, `CurrencyCreatedEvent`, `CurrencyUpdatedEvent`, `CurrencyDeactivatedEvent` (all `: IFinanceEvent`)
 - Per-event-type `IEventMappingStrategy<TEvent>` (Strategy pattern) so a new event type is "register strategy + consumer" only
-- Idempotent consumption via `UseFinanceIdempotency()` (Redis `SETNX` keyed by `MessageId`, SDD-INFRA-006)
+- Idempotent consumption via `UseFinanceIdempotency()` (Redis `SETNX` keyed by queue and `MessageId`, SDD-INFRA-006)
 - `GET /api/v1/events` query endpoint over a `FilterRequest` → `PagedResult<EventLogEntryDto>` (SDD-INFRA-005) with default order `OccurredAt DESC`
 - Daily retention background job (`EventLog:RetentionDays`, default 90)
 - Gateway `eventlog-cluster` + route (`/api/v1/events` → 6008) and a `/health/ready` aggregation entry
@@ -59,7 +59,7 @@ Because EventLog only **archives** events that classified aggregates already aud
 - Adding a new event type MUST be "new strategy class + new consumer + scoped registration" with no change to existing strategies.
 
 ### 2.3 Idempotency (MUST)
-- Every consumer MUST be wrapped via `UseFinanceIdempotency()` (`IdempotencyFilter<T>` from SDD-INFRA-006, Redis `SETNX` keyed by `MessageId`, 7-day TTL). A replay (retry or DLQ redelivery) of the same `MessageId` MUST NOT produce a duplicate `EventLogEntry` row.
+- Every consumer MUST be wrapped via `UseFinanceIdempotency()` (`IdempotencyFilter<T>` from SDD-INFRA-006, Redis `SETNX` keyed by queue and `MessageId`, 7-day TTL). A replay (retry or DLQ redelivery) of the same `MessageId` MUST NOT produce a duplicate `EventLogEntry` row.
 - Because `EventId` is uniquely indexed, a duplicate insert that slips past the idempotency filter MUST fail rather than create a second row.
 
 ### 2.4 Query endpoint (MUST)

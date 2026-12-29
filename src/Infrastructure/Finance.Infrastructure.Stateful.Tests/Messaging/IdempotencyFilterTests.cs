@@ -19,6 +19,8 @@ namespace Finance.Infrastructure.Stateful.Tests.Messaging;
 [Category("SDD-INFRA-006")]
 public sealed class IdempotencyFilterTests
 {
+    private const string QueueName = "InvoiceConfirmedEvent";
+
     private Mock<IDatabase> _database = null!;
     private Mock<IConnectionMultiplexer> _multiplexer = null!;
     private Mock<IPipe<ConsumeContext<SampleFinanceEvent>>> _next = null!;
@@ -69,7 +71,7 @@ public sealed class IdempotencyFilterTests
         _next.Verify(pipe => pipe.Send(context), Times.Once);
     }
 
-    /// <summary>The idempotency key is composed as <c>finance:processed:{MessageId}</c> with a 7-day TTL and NotExists.</summary>
+    /// <summary>The idempotency key is composed as <c>finance:processed:{queue}:{MessageId}</c> with a 7-day TTL and NotExists.</summary>
     [Test]
     public async Task Send_UsesProcessedKeyConvention_WithSevenDayTtlAndNotExists()
     {
@@ -85,7 +87,7 @@ public sealed class IdempotencyFilterTests
         // Assert
         _database.Verify(
             db => db.StringSetAsync(
-                It.Is<RedisKey>(key => key == $"finance:processed:{messageId}"),
+                It.Is<RedisKey>(key => key == $"finance:processed:{QueueName}:{messageId}"),
                 It.Is<RedisValue>(value => value == "1"),
                 It.Is<TimeSpan?>(ttl => ttl == TimeSpan.FromDays(7)),
                 When.NotExists),
@@ -119,7 +121,7 @@ public sealed class IdempotencyFilterTests
             Assert.That(thrown, Is.SameAs(consumerFailure));
             _database.Verify(
                 db => db.KeyDeleteAsync(
-                    It.Is<RedisKey>(key => key == $"finance:processed:{messageId}"),
+                    It.Is<RedisKey>(key => key == $"finance:processed:{QueueName}:{messageId}"),
                     It.IsAny<CommandFlags>()),
                 Times.Once);
             _next.Verify(pipe => pipe.Send(context), Times.Once);
@@ -159,6 +161,38 @@ public sealed class IdempotencyFilterTests
         });
     }
 
+    /// <summary>A message forwarded on one queue is forwarded once more on another queue, whose repeat is skipped.</summary>
+    [Test]
+    public async Task Send_SameMessageOnAnotherQueue_IsForwardedAgain()
+    {
+        // Arrange
+        HashSet<string> claimedKeys = [];
+        _database
+            .Setup(db => db.StringSetAsync(
+                It.IsAny<RedisKey>(),
+                It.IsAny<RedisValue>(),
+                It.IsAny<TimeSpan?>(),
+                It.IsAny<When>()))
+            .Returns<RedisKey, RedisValue, TimeSpan?, When>(
+                (key, _, _, _) => Task.FromResult(claimedKeys.Add(key.ToString())));
+        IdempotencyFilter<SampleFinanceEvent> filter = BuildFilter();
+        Guid messageId = Guid.NewGuid();
+        ConsumeContext<SampleFinanceEvent> firstQueue = BuildContext(messageId);
+        ConsumeContext<SampleFinanceEvent> secondQueue = BuildContext(messageId, "InvoiceConfirmedOpenItem");
+
+        // Act
+        await filter.Send(firstQueue, _next.Object);
+        await filter.Send(secondQueue, _next.Object);
+        await filter.Send(secondQueue, _next.Object);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            _next.Verify(pipe => pipe.Send(firstQueue), Times.Once);
+            _next.Verify(pipe => pipe.Send(secondQueue), Times.Once);
+        });
+    }
+
     /// <summary>A null consume context is rejected with an ArgumentNullException.</summary>
     [Test]
     public void Send_NullContext_ThrowsArgumentNullException()
@@ -190,7 +224,7 @@ public sealed class IdempotencyFilterTests
             NullLogger<IdempotencyFilter<SampleFinanceEvent>>.Instance);
     }
 
-    private static ConsumeContext<SampleFinanceEvent> BuildContext(Guid messageId)
+    private static ConsumeContext<SampleFinanceEvent> BuildContext(Guid messageId, string queueName = QueueName)
     {
         SampleFinanceEvent message = new()
         {
@@ -203,6 +237,7 @@ public sealed class IdempotencyFilterTests
         Mock<ConsumeContext<SampleFinanceEvent>> context = new(MockBehavior.Loose);
         context.SetupGet(ctx => ctx.MessageId).Returns(messageId);
         context.SetupGet(ctx => ctx.Message).Returns(message);
+        context.SetupGet(ctx => ctx.ReceiveContext.InputAddress).Returns(new Uri($"rabbitmq://platform-rabbitmq/{queueName}"));
         return context.Object;
     }
 }

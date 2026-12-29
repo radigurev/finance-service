@@ -9,7 +9,7 @@ namespace Finance.Payments.API.Consumers;
 /// <summary>
 /// MassTransit consumer feeding the LOCAL invoice open-item projection from
 /// <see cref="InvoiceConfirmedEvent"/> (SDD-PAY-002 §2.3). Wrapped transparently by the shared
-/// <c>UseFinanceIdempotency()</c> filter (Redis <c>SETNX</c> keyed by <c>MessageId</c>, 7-day TTL, released on a
+/// <c>UseFinanceIdempotency()</c> filter (Redis <c>SETNX</c> keyed by queue and <c>MessageId</c>, 7-day TTL, released on a
 /// failed consume per CHG-FIX-006), so no dedupe logic is hand-rolled here.
 /// <para>Beyond that transport dedupe the apply is a convergent UPSERT keyed by the invoice identifier: a
 /// duplicate delivery is a no-op, a late confirmation never downgrades an already-posted row, and a terminal row
@@ -17,17 +17,17 @@ namespace Finance.Payments.API.Consumers;
 /// which is what keeps a credit note out of the allocation and aging surface instead of ageing it as a phantom
 /// balance forever.</para>
 /// </summary>
-public sealed class InvoiceConfirmedEventConsumer : IConsumer<InvoiceConfirmedEvent>
+public sealed class InvoiceConfirmedOpenItemConsumer : IConsumer<InvoiceConfirmedEvent>
 {
     private readonly IInvoiceOpenItemProjection _projection;
-    private readonly ILogger<InvoiceConfirmedEventConsumer> _logger;
+    private readonly ILogger<InvoiceConfirmedOpenItemConsumer> _logger;
 
-    /// <summary>Creates a new <see cref="InvoiceConfirmedEventConsumer"/>.</summary>
+    /// <summary>Creates a new <see cref="InvoiceConfirmedOpenItemConsumer"/>.</summary>
     /// <param name="projection">The local open-item projection writer.</param>
     /// <param name="logger">The consumer logger.</param>
-    public InvoiceConfirmedEventConsumer(
+    public InvoiceConfirmedOpenItemConsumer(
         IInvoiceOpenItemProjection projection,
-        ILogger<InvoiceConfirmedEventConsumer> logger)
+        ILogger<InvoiceConfirmedOpenItemConsumer> logger)
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(logger);

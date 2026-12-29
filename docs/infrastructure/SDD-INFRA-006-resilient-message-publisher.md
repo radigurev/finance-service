@@ -2,7 +2,7 @@
 
 > Status: Implemented (library: `AddFinanceMessageBus<TDbContext>`, `IdempotencyFilter<T>`, `UseFinanceIdempotency`, outbox/RabbitMQ/retry wiring; `IFinanceEvent` marker in `Finance.ServiceModel/Events/`). Batch 16 (SDD-INV-001 / SDD-INT-WH-001) added an `AddFinanceMessageBus<TDbContext>(services, config, Action<IBusRegistrationConfigurator> configureConsumers)` overload so a PUBLISHING service can ALSO register consumers alongside its EF outbox. **CHG-FIX-006 (fixed):** `IdempotencyFilter<T>.Send` claimed the Redis key before forwarding and never released it when the consumer threw, so the outer `UseMessageRetry` filter's first retry was short-circuited as a duplicate of itself and every failed message was silently ACKed and discarded instead of reaching `<queue>_error` — a failed consume now deletes the claim and rethrows, restoring the §2.3/§2.4/§4 retry-and-dead-letter behavior this spec already mandated (no MUST changed; the illustrative §2.5 snippet omits the release — `IdempotencyFilter.cs` is authoritative). Deferred: per-service outbox tables/migrations (Batch 4+, landed per publishing service as they ship); remaining concrete domain events (later batches).
 > Owner: Platform
-> Last updated: 2026-08-05
+> Last updated: 2026-12-30
 > Category: Infrastructure
 > Related: SDD-INFRA-001, SDD-INFRA-004 (reuses its Redis `IConnectionMultiplexer` for idempotency), SDD-EVTLOG-001, SDD-INT-WH-001, SDD-AUDIT-001
 > Mirrors: Warehouse `Warehouse.Infrastructure.Messaging`
@@ -15,7 +15,7 @@
 
 This spec defines `Finance.Infrastructure.Messaging`, the standard contract for **reliable** publishing and consumption of domain events between Finance microservices and Warehouse. Finance is **stricter than Warehouse** here: Warehouse uses fire-and-forget MassTransit publishing wrapped in try/catch, but in Finance an unpublished `JournalEntryPostedEvent` could mean a missing audit row in `EventLog`, which is unacceptable. Finance therefore uses MassTransit's **EF Core Transactional Outbox**: the event row is written to `OutboxMessage` inside the same DB transaction as the business entity; a background delivery service publishes it to RabbitMQ after the commit.
 
-Every consumer is wrapped in `IdempotencyFilter<T>` using Redis `SETNX` keyed by `MessageId` (7-day TTL) so retries and DLQ replays cannot double-post. The Redis connection is the `IConnectionMultiplexer` registered by `Finance.Infrastructure.Caching` (SDD-INFRA-004) — this library does **not** register its own.
+Every consumer is wrapped in `IdempotencyFilter<T>` using Redis `SETNX` keyed by queue and `MessageId` (7-day TTL) so retries and DLQ replays cannot double-post. The Redis connection is the `IConnectionMultiplexer` registered by `Finance.Infrastructure.Caching` (SDD-INFRA-004) — this library does **not** register its own.
 
 ### Batch-3 resolved decisions
 
@@ -83,6 +83,8 @@ public sealed record JournalEntryPostedEvent : IFinanceEvent
 ### 2.3 Consumer convention (MUST)
 - Consumers live in `<Service>.API/Consumers/`.
 - Every consumer MUST be registered with `IdempotencyFilter<T>` via the configurator helper `bus.UseFinanceIdempotency()` so duplicate `MessageId`s are skipped.
+- **Consumer class names MUST be unique across all services on the broker, Warehouse included (CHG-FIX-009).** `ConfigureEndpoints` names each queue after the consumer class, so two services that share a class name share one queue, and each message reaches only one of them. A consumer of an event that another service already consumes is named after the event and what it writes, for example `InvoiceConfirmedOpenItemConsumer` with the queue `InvoiceConfirmedOpenItem`. Warehouse has the same rule (its SDD-INFRA-001 §2.11). `ConsumerClassNameTests` checks the names; a new service with consumers MUST be added there.
+- Renaming a consumer class renames its queue. The old queue stays on the broker and keeps collecting messages until an operator removes it.
 - Consumers MUST log entry/exit with the inbound `CorrelationId` pushed onto the NLog scope.
 - Consumers MUST NOT throw on permanent business failures — they SHOULD log and acknowledge so the message does NOT poison the queue. (Retryable infrastructure failures — DB connection lost — DO throw so MassTransit retries.)
 
@@ -93,13 +95,16 @@ public sealed record JournalEntryPostedEvent : IFinanceEvent
 
 ### 2.5 Idempotency filter (MUST)
 The `_redis` `IConnectionMultiplexer` injected below is the instance registered by `Finance.Infrastructure.Caching` (SDD-INFRA-004) — this library MUST NOT register its own.
+
+**Key (MUST — CHG-FIX-009).** The key MUST be `finance:processed:{queue}:{MessageId}`, where `{queue}` is the last segment of `ReceiveContext.InputAddress`. All Finance services share one Redis, and every copy of an event has the same `MessageId`. A message is therefore a duplicate only when the same queue already processed it; the copy for another service MUST be processed.
+
 ```csharp
 public sealed class IdempotencyFilter<T> : IFilter<ConsumeContext<T>> where T : class
 {
     public async Task Send(ConsumeContext<T> context, IPipe<ConsumeContext<T>> next)
     {
         IDatabase db = _redis.GetDatabase();
-        string key = $"finance:processed:{context.MessageId}";
+        string key = $"finance:processed:{context.ReceiveContext.InputAddress.Segments[^1]}:{context.MessageId}";
         bool isNew = await db.StringSetAsync(key, "1", TimeSpan.FromDays(7), When.NotExists);
         if (!isNew)
         {
@@ -136,6 +141,7 @@ public sealed class IdempotencyFilter<T> : IFilter<ConsumeContext<T>> where T : 
 v1: JSON contracts; event-record version implied by package version of `Finance.ServiceModel`. Breaking schema change (renaming a property, removing a required field) MUST publish on a new topic name (e.g., `JournalEntryPostedEvent_v2`) and consumers MUST be upgraded before the old topic is retired.
 
 - **Batch 16 (SDD-INV-001 / SDD-INT-WH-001) — additive overload.** `AddFinanceMessageBus<TDbContext>(services, config, Action<IBusRegistrationConfigurator> configureConsumers)` lets a service that both PUBLISHES (EF outbox on its `TDbContext`) AND CONSUMES register its consumers in the same call as the outbox wiring — the `configureConsumers` callback runs against the `IBusRegistrationConfigurator` before the RabbitMQ host is configured. Used by `Finance.Invoices.API` (publishes `InvoiceConfirmedEvent`/`InvoiceCancelledEvent` + consumes the four Warehouse inbound events and `InvoicePostedEvent`) and by the Journal-side `InvoiceConfirmedEventConsumer`. This is additive — the existing parameterless-consumer `AddFinanceMessageBus<TDbContext>(config)` overload is unchanged; consume-only services keep using `AddEventLogConsumers`-style registration (SDD-EVTLOG-001).
+- **CHG-FIX-009 (2026-12-30), non-breaking.** Consumer class names are unique on the broker (§2.3), and the duplicate key names the queue (§2.5). Before, three queues were read by two services each, so every event on them reached only one. Keys in the old format expire after 7 days and need no cleanup.
 
 ## 6. Test Plan
 
@@ -146,6 +152,9 @@ Batch-3 unit tests live in `src/Infrastructure/Finance.Infrastructure.Tests`. Te
 | `EventRecord_ImplementsIFinanceEvent_AndExposesMessageIdCorrelationIdOccurredAt` | [Unit] |
 | `IdempotencyFilter_SkipsDuplicateMessageId` | [Unit] (mocked multiplexer / test harness) |
 | `IdempotencyFilter_ProcessesFirstOccurrence` | [Unit] (mocked multiplexer / test harness) |
+| `ConsumerClassNames_AcrossFinanceServices_AreUnique` | [Unit] |
+| `ConsumerClassNames_AcrossFinanceServices_AreNotUsedByWarehouse` | [Unit] |
+| `Send_SameMessageOnAnotherQueue_IsForwardedAgain` | [Unit] |
 | `Consumer_ProcessesEventOnce_ViaTestHarness` | [Unit] (MassTransitTestHarness) |
 | `Configuration_FailsStartup_WhenRabbitMqHostMissing` | [Unit] |
 | `Configuration_FailsStartup_WhenRedisConnectionMissing` | [Unit] |

@@ -46,8 +46,8 @@ public sealed class WarehouseConsumerTestHarness
     /// <returns>A task completing when consumption finishes.</returns>
     public Task ConsumeAsync(GoodsReceiptCompletedEvent @event)
     {
-        Finance.Invoices.API.Consumers.GoodsReceiptCompletedConsumer consumer = new(
-            Factory, NullLogger<Finance.Invoices.API.Consumers.GoodsReceiptCompletedConsumer>.Instance);
+        Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer consumer = new(
+            Factory, NullLogger<Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer>.Instance);
         return consumer.Consume(ContextFor(@event));
     }
 

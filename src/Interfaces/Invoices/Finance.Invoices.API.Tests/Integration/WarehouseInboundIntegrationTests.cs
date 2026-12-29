@@ -96,7 +96,7 @@ public sealed class WarehouseInboundIntegrationTests
         // Arrange & Act — the Invoices service references no consumer for the out-of-scope events.
         Type[] consumerTypes =
         [
-            typeof(Finance.Invoices.API.Consumers.GoodsReceiptCompletedConsumer),
+            typeof(Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer),
             typeof(Finance.Invoices.API.Consumers.ShipmentCompletedConsumer),
             typeof(Finance.Invoices.API.Consumers.CustomerReturnCompletedConsumer),
             typeof(Finance.Invoices.API.Consumers.SupplierReturnShippedConsumer)

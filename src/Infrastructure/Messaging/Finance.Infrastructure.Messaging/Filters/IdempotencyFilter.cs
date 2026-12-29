@@ -7,7 +7,7 @@ namespace Finance.Infrastructure.Messaging.Filters;
 
 /// <summary>
 /// MassTransit consume filter that enforces message idempotency (SDD-INFRA-006 §2.5). It performs a
-/// Redis <c>SETNX</c> on <c>finance:processed:{MessageId}</c> with a 7-day TTL over the
+/// Redis <c>SETNX</c> on <c>finance:processed:{queue}:{MessageId}</c> with a 7-day TTL over the
 /// <see cref="IConnectionMultiplexer"/> owned by <c>Finance.Infrastructure.Caching</c> (SDD-INFRA-004):
 /// the first occurrence is forwarded down the pipe, while a replay (retry or dead-letter re-queue) is
 /// logged and skipped so consumers cannot double-post. When the transport supplies no inbound
@@ -62,7 +62,8 @@ public sealed class IdempotencyFilter<T> : IFilter<ConsumeContext<T>>
 
         Guid messageId = ResolveMessageId(context);
         IDatabase database = _redis.GetDatabase();
-        string key = $"finance:processed:{messageId}";
+        string queueName = context.ReceiveContext.InputAddress.Segments[^1];
+        string key = $"finance:processed:{queueName}:{messageId}";
 
         bool isFirstOccurrence = await database
             .StringSetAsync(key, "1", ProcessedTtl, When.NotExists)
@@ -103,7 +104,7 @@ public sealed class IdempotencyFilter<T> : IFilter<ConsumeContext<T>>
     /// (CHG-FIX-006).
     /// </summary>
     /// <param name="database">The Redis database holding the claim.</param>
-    /// <param name="key">The <c>finance:processed:{MessageId}</c> key to release.</param>
+    /// <param name="key">The <c>finance:processed:{queue}:{MessageId}</c> key to release.</param>
     /// <param name="messageId">The message identifier the claim was taken for, used for logging.</param>
     /// <returns>A task that completes when the claim has been released.</returns>
     private async Task ReleaseClaimAsync(IDatabase database, string key, Guid messageId)

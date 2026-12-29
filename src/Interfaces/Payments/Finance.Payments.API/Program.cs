@@ -124,8 +124,8 @@ static void ConfigureConsumers(IBusRegistrationConfigurator registration)
     // SDD-PAY-002 §2.3: the FOUR consumers that feed the local InvoiceOpenItem read projection from the
     // invoice's own domain events, so allocation and aging never cross-join finance_invoices and never depend
     // on the Invoices service being reachable. Each is idempotent through the same shared filter.
-    registration.AddConsumer<InvoiceConfirmedEventConsumer>();
-    registration.AddConsumer<InvoicePostedEventConsumer>();
+    registration.AddConsumer<InvoiceConfirmedOpenItemConsumer>();
+    registration.AddConsumer<InvoicePostedOpenItemConsumer>();
     registration.AddConsumer<InvoiceCancelledEventConsumer>();
     registration.AddConsumer<InvoiceReversedEventConsumer>();
 }

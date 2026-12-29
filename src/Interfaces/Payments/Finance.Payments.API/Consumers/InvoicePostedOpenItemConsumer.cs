@@ -20,17 +20,17 @@ namespace Finance.Payments.API.Consumers;
 /// EXPECTED, lossless noise — the projection is the allocation and aging surface and such a document belongs to
 /// neither — and MUST NOT be triaged as projection drift.</para>
 /// </summary>
-public sealed class InvoicePostedEventConsumer : IConsumer<InvoicePostedEvent>
+public sealed class InvoicePostedOpenItemConsumer : IConsumer<InvoicePostedEvent>
 {
     private readonly IInvoiceOpenItemProjection _projection;
-    private readonly ILogger<InvoicePostedEventConsumer> _logger;
+    private readonly ILogger<InvoicePostedOpenItemConsumer> _logger;
 
-    /// <summary>Creates a new <see cref="InvoicePostedEventConsumer"/>.</summary>
+    /// <summary>Creates a new <see cref="InvoicePostedOpenItemConsumer"/>.</summary>
     /// <param name="projection">The local open-item projection writer.</param>
     /// <param name="logger">The consumer logger.</param>
-    public InvoicePostedEventConsumer(
+    public InvoicePostedOpenItemConsumer(
         IInvoiceOpenItemProjection projection,
-        ILogger<InvoicePostedEventConsumer> logger)
+        ILogger<InvoicePostedOpenItemConsumer> logger)
     {
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(logger);

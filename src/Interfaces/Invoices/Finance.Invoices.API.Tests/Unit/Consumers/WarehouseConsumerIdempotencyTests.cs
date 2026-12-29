@@ -107,8 +107,8 @@ public sealed class WarehouseConsumerIdempotencyTests
         // Arrange — a factory that throws once (transient) then delegates to the real create path on retry.
         Guid sourceDocumentId = Guid.NewGuid();
         WarehouseInvoiceDraftFactoryDecorator factory = new(_harness.Factory, throwOnFirstCall: true);
-        Finance.Invoices.API.Consumers.GoodsReceiptCompletedConsumer consumer = new(
-            factory, NullLogger<Finance.Invoices.API.Consumers.GoodsReceiptCompletedConsumer>.Instance);
+        Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer consumer = new(
+            factory, NullLogger<Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer>.Instance);
         GoodsReceiptCompletedEvent @event = WarehouseEventBuilder.Create()
             .WithSourceDocumentId(sourceDocumentId)
             .BuildGoodsReceipt();
@@ -129,6 +129,7 @@ public sealed class WarehouseConsumerIdempotencyTests
         Mock<ConsumeContext<TEvent>> context = new();
         context.SetupGet(c => c.Message).Returns(message);
         context.SetupGet(c => c.MessageId).Returns(messageId);
+        context.SetupGet(c => c.ReceiveContext.InputAddress).Returns(new Uri("rabbitmq://platform-rabbitmq/ShipmentCompleted"));
         context.SetupGet(c => c.CancellationToken).Returns(CancellationToken.None);
         return context.Object;
     }

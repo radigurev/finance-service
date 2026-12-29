@@ -119,7 +119,7 @@ static void ConfigureConsumers(IBusRegistrationConfigurator registration)
     // Each is wrapped by the shared idempotency filter (UseFinanceIdempotency, SDD-INFRA-006) and inherits
     // the retry (1s/5s/15s) + <queue>_error dead-letter policy from AddFinanceMessageBus. The out-of-scope
     // ProductionOrderCompletedEvent / StockMovementRecordedEvent are deliberately NOT subscribed (§2.6).
-    registration.AddConsumer<GoodsReceiptCompletedConsumer>();
+    registration.AddConsumer<GoodsReceiptCompletedInvoiceConsumer>();
     registration.AddConsumer<ShipmentCompletedConsumer>();
     registration.AddConsumer<CustomerReturnCompletedConsumer>();
     registration.AddConsumer<SupplierReturnShippedConsumer>();

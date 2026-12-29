@@ -2,7 +2,7 @@ namespace Finance.ServiceModel.Integration.Warehouse.Events;
 
 /// <summary>
 /// Warehouse Purchasing event published when goods have been received against a purchase order
-/// (SDD-INT-WH-001 §2.2). Finance's <c>GoodsReceiptCompletedConsumer</c> turns it into a draft
+/// (SDD-INT-WH-001 §2.2). Finance's <c>GoodsReceiptCompletedInvoiceConsumer</c> turns it into a draft
 /// <b>Purchase Invoice</b> (counterparty = supplier). This is a <b>Warehouse-owned</b> contract mirrored
 /// locally; Finance binds only to the fields it depends on and tolerates additional Warehouse fields it does
 /// not consume (forward-compatible — SDD-INT-WH-001 §2.3, §5).
