@@ -75,13 +75,15 @@ describe('InvoiceFormDialog (SDD-UI-FIN-001 §2.4, §2.5)', () => {
     // Type a real line (qty 5 × unit 20 = net 100, tax 20% = 20, gross 120) and assert the
     // client preview RECOMPUTES from the watched lines (regression guard for the watch→useMemo
     // wiring flagged by ui-validate — net/tax/gross must leave 0.00).
-    const numbers = within(dialog).getAllByRole('spinbutton');
-    await user.clear(numbers[0]);
-    await user.type(numbers[0], '5');
-    await user.clear(numbers[1]);
-    await user.type(numbers[1], '20');
-    await user.clear(numbers[2]);
-    await user.type(numbers[2], '0.2');
+    const quantity = within(dialog).getByLabelText(/^Quantity/);
+    const unitPrice = within(dialog).getByLabelText(/^Unit price/);
+    const taxRate = within(dialog).getByLabelText(/^Tax rate/);
+    await user.clear(quantity);
+    await user.type(quantity, '5');
+    await user.clear(unitPrice);
+    await user.type(unitPrice, '20');
+    await user.clear(taxRate);
+    await user.type(taxRate, '0.2');
 
     await waitFor(() => {
       expect(within(dialog).getByText(/100[.,]00/)).toBeInTheDocument();

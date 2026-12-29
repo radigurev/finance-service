@@ -89,9 +89,9 @@ async function fillCreateForm(user: ReturnType<typeof renderWithProviders>['user
   await user.click(comboboxes[3]);
   await user.click(await screen.findByRole('option', { name: /1010/ }));
 
-  const numbers = within(dialog).getAllByRole('spinbutton');
-  await user.clear(numbers[0]);
-  await user.type(numbers[0], '250.50');
+  const amount = within(dialog).getByLabelText(/^Amount/);
+  await user.clear(amount);
+  await user.type(amount, '250.50');
   return dialog;
 }
 
@@ -183,11 +183,12 @@ describe('PaymentFormDialog (SDD-UI-FIN-002 §2.3, §2.5)', () => {
 
     // amount 100 × rate 1.955831 previews 195.58 — the preview must RECOMPUTE from the watched
     // fields (the regression the invoices feature hit), not stay at 0.00.
-    const numbers = within(dialog).getAllByRole('spinbutton');
-    await user.clear(numbers[0]);
-    await user.type(numbers[0], '100');
-    await user.clear(numbers[1]);
-    await user.type(numbers[1], '1.955831');
+    const amount = within(dialog).getByLabelText(/^Amount/);
+    const rate = within(dialog).getByLabelText(/^Rate/);
+    await user.clear(amount);
+    await user.type(amount, '100');
+    await user.clear(rate);
+    await user.type(rate, '1.955831');
 
     await waitFor(() => expect(within(dialog).getByText(/195[.,]58/)).toBeInTheDocument());
     unmount();

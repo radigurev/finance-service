@@ -1,7 +1,7 @@
 # SDD-UI-001 — Frontend Shell (React + MUI + i18n + Density + Ledger Theme)
 
 > Status: Implemented (v3 — "Ledger, Bound in Green": nav moved to a fixed left sidebar + slim flat top bar; bounded soft-depth/color relaxations of the §2.8 prohibitions. Builds on Batch 8 — ledger aesthetic + Atomic Design folders + shared hooks; Accounts adopts the PagedResult/FilterRequest contract with CRUD dialogs; Currencies CRUD + exchange-rate view + `useNomenclature()` dropdowns)
-> Last updated: 2026-05-31 (v3 — CHG-ENH-001 sidebar shell + soft depth/color, non-breaking/visual)
+> Last updated: 2026-12-30 (v4 — number fields, §2.13)
 > Owner: Frontend
 > Related: SDD-INT-AUTH-001, SDD-INFRA-002, SDD-ACCT-001, SDD-NOM-001, SDD-INFRA-001, SDD-INFRA-005, SDD-AUDIT-001, SDD-UI-002, CHG-ENH-001
 > ISA-95: Cross-cutting
@@ -131,6 +131,19 @@ The SPA MUST ship a custom MUI theme ("ledger"), not default Material. The theme
 - A lightweight `useGoBack` hook MUST be provided under `src/shared/hooks/`. Dialog-based forms close in place; any future back-navigation surface SHOULD call `useGoBack({ fallback: { name: '<listing>' } }).goBack()`.
 - This batch MUST NOT implement the `SDD-UI-002` `isPageMode` dual-mode machinery; the hook exists for good practice and future page-mode reuse only.
 
+### 2.13 Number fields (MUST)
+
+A number field is `AppTextField` with `type="number"`: every amount, rate and quantity. A whole-number field (`step: 1`, the fiscal year) stays the browser's own number field, and this section does not cover it.
+
+- While someone types, the text MUST change only by what they type. An unfinished number such as `33.` stays as it is.
+- The point and the comma MUST both be accepted as decimal separator, in both languages, typed or pasted: `33,40` is `33.40`.
+- Thousands separators (point, comma or space) between groups of three digits MUST be dropped, typed or pasted: `1 234,56` is `1234.56`.
+- The last point or comma MUST be read as the decimal separator: `1.234,56` is `1234.56`, `1,234,50` is `1234.50` and `1,234` is `1.234`. The only exception: when the same character also stands before it and exactly three digits follow it, it groups thousands, so `1,234,567` is `1234567`.
+- Letters and currency signs before or after the number MUST be dropped: `1 234,56 лв.` is `1234.56`.
+- Text that is not one number MUST be ignored, and the field keeps its text and its number. Examples: `33.40.5`, `12.05.2026`, `1.23E+05`, `(1,234.56)`, two spreadsheet cells side by side.
+- A pasted number MUST show at once as a plain number: decimal point, no thousands separators, no leading zeros. A typed number MUST show that way when the field loses focus (`33,40` becomes `33.40`), and an emptied field then shows the form's number, `0`.
+- A number set by the form, such as "Apply max" or a saved document, MUST replace the typed text.
+
 ## 3. Validation
 
 - Login form requires `username` and `password` — basic HTML5 `required`.
@@ -152,6 +165,7 @@ UI-side errors are i18n keys under `errors.*`. Mapping is described in §2.5.
 - **v1 — Initial specification.** Phase 0 shell: login, authenticated app shell, Chart of Accounts list, default Material theme, i18n (EN/BG), density toggle, correlation IDs, Axios error helper.
 - **v2 — Batch 8 (non-breaking, additive).** Promoted to Active. Adds: the custom "ledger" MUI theme (§2.8) replacing default Material; Atomic Design folders under `src/components/` and shared hooks under `src/shared/hooks/` (§2.6); the `PagedResult`/`FilterRequest` Accounts contract + create/edit dialogs with `rowVersion` optimistic concurrency (§2.9); the Currencies CRUD + exchange-rate read view (§2.10); `useNomenclature()`-backed cascading country/state/city + currency dropdowns (§2.11); a `useGoBack` hook (§2.12); new `errors.*` codes synced across EN/BG (§4). The visual swap from default Material to the ledger theme is intentional and is not considered a behavioral break. The `SDD-UI-002` dual-mode/`isPageMode` machinery and the per-aggregate audit-log panel remain DEFERRED. Future shell-wide capabilities (theme switcher, dark mode, page-mode forms) are added via `CHG-ENH-*` / `SDD-UI-002`.
 - **v3 — Frontend sidebar shell + soft depth/color (CHG-ENH-001, non-breaking, additive/visual).** "Ledger, Bound in Green". Moves primary navigation from the top `AppBar` into a fixed **left sidebar** (248px, constant in both density modes) and retains a **slim flat top bar** (56px) holding the route-driven page title + density toggle + EN/BG language toggle; logout moves to the sidebar bottom; below `md` the sidebar collapses into a temporary `Drawer` toggled by a hamburger (`aria-label={t('nav.menu')}`). Introduces a **bounded relaxation** of three previously absolute §2.8 prohibitions: (a) soft ink-green-tinted shadows on EXACTLY Card/Panel, Dialog, Menu, Popover (three new shadow tokens in `src/shared/theme/shadows.ts`); (b) ONE secondary accent (brass `#C9A227` dark-sidebar-only / `#7A5E1A` light-only) used ONLY as tiny non-fill marks; (c) ONE solid colored surface (the `#143026` sidebar + derived tones). All other §2.8 prohibitions stay hard MUST NOTs — the top bar and DataGrid stay FLAT, no gradients/blur/Material blue/glow/pills/emoji/gradient stat-cards, mono tabular money/codes + serif headings + hairline rules + light-mode-only retained. Adds one new i18n key `nav.menu` (`Menu` / `Меню`) synced EN+BG. The visual swap is intentional, not a behavioral break: no API/event/DB change; routing, auth, correlation IDs, error mapping, and density propagation semantics are unchanged.
+- **v4 — Number fields keep the typed text (2026-12-30, bug fix, non-breaking).** Adds §2.13. A browser number field reports no value for an unfinished number (`33.`), so the forms stored `0`, React wrote it over the typed text, and `33.40` was saved as `40`. Number fields that take decimals are now text fields with a decimal keypad and read the separators themselves. A repeated separator groups thousands only before exactly three digits, so `1,234,50` cannot become `123450`. The up/down arrows of these fields are gone.
 
 ## 6. Test Plan
 
@@ -187,6 +201,18 @@ Required tests:
 - `Theme_SingleColoredSurfaceIsSidebar_OthersPaper` — exactly one solid colored surface (`#143026` + derived tones); all other surfaces stay paper/white/hairline. `[Unit]`
 - `DensityToggle_Compact_TightensContentSurfaces_SidebarWidthConstant` — density flows from `useLayoutStore` to DataGrid/Panel spacing; the sidebar width stays 248px in both modes. `[Integration]` (supersedes `DensityToggle_Compact_TightensGridAndPanelSpacing`)
 - `I18n_AllKeysExistInEnAndBg` — every key (incl. the new `nav.menu` and all `errors.*` codes) present in both locale files. `[Unit]`
+
+**v4 (§2.13 number fields) tests:**
+
+- `NumberField_UnfinishedDecimal_KeepsTheTypedText` — `33.` stays in the field, `33.40` gives 33.4. `[Unit]`
+- `NumberField_TypedText_GivesTheNumber` — point, comma, doubled point, thousands separators, one sign for thousands and decimals; a plain number after leaving the field. `[Unit]`
+- `NumberField_PastedText_ShowsThePlainNumber` — thousands separators, one sign for thousands and decimals, a single comma, currency text. `[Unit]`
+- `NumberField_TextThatIsNotOneNumber_IsIgnored` — date, two cells, exponent, parentheses. `[Unit]`
+- `NumberField_Emptied_ShowsZeroAfterLeaving` `[Unit]`
+- `NumberField_NumberSetByTheForm_ReplacesTheTypedText` `[Unit]`
+- `NumberField_WholeNumberStep_StaysABrowserNumberField` `[Unit]`
+- `JournalForm_DecimalsTyped_SendsTheTypedAmounts` `[Unit]`
+- `NumberField_DecimalsTypedInTheBrowser_AreSavedAsTyped` — `33.40` and `33,40` typed key by key in a payment and a journal entry are saved as 33.40. `[Integration]`
 
 ## 7. Open Items
 
