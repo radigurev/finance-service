@@ -13,4 +13,7 @@ public static class JournalSourceDocumentTypes
 
     /// <summary>An invoice source document (invoice / credit note / debit note).</summary>
     public const string Invoice = "Invoice";
+
+    /// <summary>The exchange difference of one allocation or release; the id is the <c>MessageId</c> of the event.</summary>
+    public const string ExchangeDifference = "ExchangeDifference";
 }

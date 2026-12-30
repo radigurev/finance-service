@@ -82,7 +82,7 @@ This spec defines two capabilities, both in the **existing** `Finance.Journal.AP
 - All arithmetic MUST be `decimal` / `DECIMAL(18,2)`, never `double`/`float` (SDD-FIN-005 / SDD-INFRA-001 / CLAUDE.md §0.3).
 
 ### 2.5 Amount context (MUST)
-- `ApplyPostingRuleRequest` MUST carry: `RuleKey` (string), `Amounts` (a map `PostingAmountSource → decimal`, e.g. `{ Net: 100.00, Tax: 20.00, Gross: 120.00 }`), `CurrencyCode` (ISO 4217), `ExchangeRate` (decimal, optional; required for a foreign currency without a fixed rate), `EntryDate` (`DateTimeOffset`), `Description` (string, optional — defaults to the rule description + a reference), optional `AccountOverrides` (a map `AccountSelector → AccountId`/code allowing the caller to redirect a line's account, e.g. a specific customer's receivable sub-account), and `PostImmediately` (bool; default true).
+- `ApplyPostingRuleRequest` MUST carry: `RuleKey` (string), `Amounts` (a map `PostingAmountSource → decimal`, e.g. `{ Net: 100.00, Tax: 20.00, Gross: 120.00 }`), `CurrencyCode` (ISO 4217), `ExchangeRate` (decimal, optional; required for a foreign currency without a fixed rate), `EntryDate` (`DateTimeOffset`), `Description` (string, optional — defaults to the rule description + a reference), optional `AccountOverrides` (a map `AccountSelector → AccountId`/code allowing the caller to redirect a line's account, e.g. a specific customer's receivable sub-account), `PostImmediately` (bool; default true), and `SwapSides` (bool, default false; posts every line on the other side, used to take back an exchange difference).
 - The `Amounts` map MUST contain an entry for every `AmountSource` referenced by the resolved rule's lines; a missing one → `MISSING_POSTING_AMOUNT` (§2.3 step 3). Extra amounts not referenced by any line MUST be ignored (forward-compatible).
 - The context MAY be in any active currency. The engine does not look up rates (SDD-FIN-005).
 
@@ -181,7 +181,7 @@ The `DefaultErrorCodeToStatusMap` (SDD-INFRA-009) maps `*_NOT_FOUND`→404, `*_C
 
 - **v1 — Initial specification (Batch 14).** `PostingRule`/`PostingRuleLine` reference-data CRUD (filtered/paged, cached, audited) in `Finance.Journal.API`; `PostingRuleSeeder` (feature flag `EnablePostingRuleSeeding`) idempotently seeding `ICountryStrategy.GetDefaultPostingRules()` (SDD-CTRY-001); `IPostingEngine.ApplyAsync` — resolve active rule by key, materialize balanced lines via enum-driven `AmountSource` mapping, defensive early balance check (`POSTING_RULE_UNBALANCED`), then DELEGATE to `IJournalEntryService.CreateDraftAsync`/`PostAsync` (SDD-FIN-002); generic `POST /api/v1/posting/apply`; `finance.posting-rule:read|write` + `finance.posting:apply`.
 - **v1, CHG-FIX-010 (2026-12-30), non-breaking.** A rule line whose amount is `0` is left out of the entry. No endpoint, field or error code changes.
-- **v1, CHG-FEAT-001 (2026-12-30), non-breaking.** Lines are converted at the rate of the document, a leftover cent goes on the net line, and a foreign currency without a rate is refused.
+- **v1, CHG-FEAT-001 (2026-12-30), non-breaking.** Lines are converted at the rate of the document, a leftover cent goes on the net line, and a foreign currency without a rate is refused. `SwapSides` posts every line of a rule on the other side.
 - **Deferred (future versions / specs):**
   - **Document-triggered posting** — SDD-INV-001 / SDD-PAY-001 add MassTransit consumers that call `IPostingEngine.ApplyAsync` from invoice/payment events. This is additive (new consumers) — the engine surface is unchanged, no version bump.
   - **Percentage / fixed-split lines** — reserved nullable `Percentage`/`FixedAmount` columns on `PostingRuleLine` are inert in v1; activating them is an additive enhancement (new `AmountSource` semantics) — a `CHG-ENH-*`.
@@ -215,6 +215,7 @@ The `DefaultErrorCodeToStatusMap` (SDD-INFRA-009) maps `*_NOT_FOUND`→404, `*_C
 | `Apply_ForeignCurrency_ConvertsAtTheDocumentRate_CentOnNetLine` | [Unit] |
 | `Apply_CreditNoteWithGrossLineLast_PutsTheCentOnTheNetLine` | [Unit] |
 | `Apply_ForeignCurrencyWithoutRate_ReturnsExchangeRateRequired_BeforeCreateDraft` | [Unit] |
+| `Apply_SwapSides_PostsEveryLineOnTheOtherSide` | [Unit] |
 | `Validate_ApplyLevDatedIn2026_ReturnsCurrencyNotAllowed` | [Unit] |
 
 `Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry` runs over the real `JournalEntryService`, so that the line check applies. The VAT account does not exist in it, so resolving the skipped line would fail.

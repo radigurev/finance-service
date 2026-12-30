@@ -256,6 +256,33 @@ public sealed class BulgariaStrategyPostingRuleTemplateTests
         Assert.That(number, Is.EqualTo($"RCT-{year}-{expectedCounter}"));
     }
 
+    [TestCase("REALIZED_FX_GAIN_AR", "411", "724")]
+    [TestCase("REALIZED_FX_LOSS_AR", "624", "411")]
+    [TestCase("REALIZED_FX_GAIN_AP", "401", "724")]
+    [TestCase("REALIZED_FX_LOSS_AP", "624", "401")]
+    [Category("SDD-PAY-002")]
+    public void BulgariaStrategy_SeedsRealizedFxRules_WithAssertedSelectorsAndSides(
+        string ruleKey,
+        string debitAccount,
+        string creditAccount)
+    {
+        // Arrange
+        PostingRuleTemplate rule = SingleRule(ruleKey);
+
+        // Act
+        PostingRuleLineTemplate debit = LineFor(rule, debitAccount);
+        PostingRuleLineTemplate credit = LineFor(rule, creditAccount);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(rule.Lines, Has.Count.EqualTo(2));
+            Assert.That(debit.DebitOrCredit, Is.EqualTo(PostingDebitOrCredit.Debit));
+            Assert.That(credit.DebitOrCredit, Is.EqualTo(PostingDebitOrCredit.Credit));
+            Assert.That(rule.Lines.Select(line => line.AmountSource), Is.All.EqualTo(PostingAmountSource.Gross));
+        });
+    }
+
     private PostingRuleTemplate SingleRule(string ruleKey) =>
         _sut.GetDefaultPostingRules().Single(rule => rule.RuleKey == ruleKey);
 

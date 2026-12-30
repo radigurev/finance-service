@@ -64,9 +64,8 @@ function formatDate(value: string | null): string {
  * - **`invoiceSettlementStatus` is the NUMERIC `SettlementStatus`** and is rendered from an i18n
  *   label. It is never re-derived client-side from `settledAmount` vs `grossTotal` — the server owns
  *   the single `SettlementStatusCalculator` (§2.10).
- * - **`realizedFxDifference` is INFORMATIONAL.** `IRealizedFxHandler` is wired to the inert
- *   `NoOpRealizedFxHandler` pending SDD-FIN-005, so the figure is labelled as such and is never
- *   presented as a posted GL amount. A zero value renders `0.00`, not blank (§1.6 gap 18).
+ * - **`realizedFxDifference` is posted by Journal** as an entry of its own, and the panel says so. A
+ *   zero value renders `0.00`, not blank (§1.6 gap 18).
  * - **A payment with NO allocations renders an EMPTY STATE with a quiet allocate action, never an
  *   error** — unapplied cash is a normal business state (§2.10).
  * - **Deallocate sends `rowVersion` and `reason` as QUERY parameters**, never a body (§1.4 trap 9),

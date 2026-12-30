@@ -133,6 +133,10 @@ static void ConfigureConsumers(IBusRegistrationConfigurator registration)
     // SDD-PAY-001 §2.7: consume PaymentReversedEvent and correct the GL with a sign-flipped new entry through
     // IJournalEntryService.ReverseAsync. An already-Reversed linked entry is a success no-op.
     registration.AddConsumer<PaymentReversedEventConsumer>();
+
+    // SDD-PAY-002 §2.9: consume PaymentAllocatedEvent and PaymentDeallocatedEvent and post the exchange
+    // difference between payment and invoice, one entry per event.
+    registration.AddConsumer<RealizedFxDifferenceConsumer>();
 }
 
 static void ConfigureWorkflow(IServiceCollection services)

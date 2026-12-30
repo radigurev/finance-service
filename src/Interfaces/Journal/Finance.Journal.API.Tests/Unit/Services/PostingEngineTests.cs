@@ -491,6 +491,31 @@ public sealed class PostingEngineTests
         VerifyNoDraftCreated();
     }
 
+    [Test]
+    public async Task Apply_SwapSides_PostsEveryLineOnTheOtherSide()
+    {
+        // Arrange
+        await _harness.SeedRule(PostingRuleBuilder.Create().WithRuleKey("SALE_INVOICE").Build());
+        ApplyPostingRuleRequest request = SaleInvoiceApply(net: 10.00m, tax: 2.00m, gross: 12.00m) with
+        {
+            CurrencyCode = "BGN",
+            SwapSides = true
+        };
+
+        // Act
+        Result<JournalEntryDto> result = await _harness.Engine.ApplyAsync(request, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True, result.ErrorCode);
+        CreateJournalEntryRequest captured = _harness.CapturedCreateRequests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(captured.Lines.Single(line => line.AccountId == 411).BaseCreditAmount, Is.EqualTo(6.14m));
+            Assert.That(captured.Lines.Single(line => line.AccountId == 701).BaseDebitAmount, Is.EqualTo(5.12m));
+            Assert.That(captured.Lines.Single(line => line.AccountId == 4532).BaseDebitAmount, Is.EqualTo(1.02m));
+        });
+    }
+
     private void RegisterSaleInvoiceAccounts()
     {
         _harness.ReferenceData.RegisterAccountCode("411", 411);

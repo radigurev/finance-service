@@ -56,8 +56,8 @@ public sealed record PaymentAllocatedEvent : IFinanceEvent
     public required decimal BaseAllocatedAmount { get; init; }
 
     /// <summary>
-    /// The signed document-level base-currency difference arising from the two documents' frozen rates
-    /// (SDD-PAY-002 §2.9). Informational only until SDD-FIN-005 posts it — it changes no GL figure.
+    /// The signed base-currency difference between the payment's share and the invoice's share of the match,
+    /// posted by Journal from this event (SDD-PAY-002 §2.9).
     /// </summary>
     public required decimal RealizedFxDifference { get; init; }
 

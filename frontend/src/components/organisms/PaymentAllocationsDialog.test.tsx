@@ -242,7 +242,7 @@ describe('PaymentAllocationsDialog (SDD-UI-FIN-002 §2.10, §2.12)', () => {
     expect(await screen.findByText('Posted')).toBeInTheDocument();
   });
 
-  it('Allocations_RealizedFxDifference_LabelledInformational', async () => {
+  it('Allocations_RealizedFxDifference_LabelledAsPostedSeparately', async () => {
     searchPaymentAllocationsMock.mockResolvedValue(paged([allocation({ realizedFxDifference: 0 })]));
 
     renderWithProviders(
@@ -254,11 +254,10 @@ describe('PaymentAllocationsDialog (SDD-UI-FIN-002 §2.10, §2.12)', () => {
       />
     );
 
-    // Never presented as a posted GL amount, and a zero value renders 0.00 rather than blank.
+    // The panel says that the difference is an entry of its own, and a zero value renders 0.00.
     expect(
-      await screen.findByText(/realized FX difference is informational only/i)
+      await screen.findByText(/posted to the ledger as a journal entry of its own/i)
     ).toBeInTheDocument();
-    expect(await screen.findByText(/is not posted to the ledger yet/i)).toBeInTheDocument();
     const zeros = await screen.findAllByText(/^0[.,]00$/);
     expect(zeros.length).toBeGreaterThan(0);
   });
@@ -298,8 +297,10 @@ describe('PaymentAllocationsDialog (SDD-UI-FIN-002 §2.10, §2.12)', () => {
     await user.click(await screen.findByRole('button', { name: 'Release' }));
     const confirm = await screen.findByText(/Release this match\?/i);
     const confirmDialog = confirm.closest('[role="dialog"]') as HTMLElement;
-    // The copy states that nothing is posted or reversed and that there is no in-place amendment.
-    expect(within(confirmDialog).getByText(/Nothing is posted, nothing is reversed/i)).toBeInTheDocument();
+    // The copy states what happens to a posted exchange difference.
+    expect(
+      within(confirmDialog).getByText(/exchange difference is reversed by an entry of its own/i)
+    ).toBeInTheDocument();
     await user.type(within(confirmDialog).getByRole('textbox'), 'wrong amount');
     await user.click(within(confirmDialog).getByRole('button', { name: 'Release' }));
 

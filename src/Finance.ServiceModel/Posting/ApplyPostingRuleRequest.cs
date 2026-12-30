@@ -37,8 +37,11 @@ public sealed record ApplyPostingRuleRequest
     /// <summary>When <c>true</c> (the default) the resulting draft is posted immediately; otherwise it is left as a draft.</summary>
     public bool PostImmediately { get; init; } = true;
 
+    /// <summary>When <c>true</c>, every line of the rule is posted on the other side.</summary>
+    public bool SwapSides { get; init; }
+
     /// <summary>
-    /// Optional type of the source document the rule is applied for (<c>Payment</c>/<c>Invoice</c>), copied onto
+    /// Optional type of the source document the rule is applied for (<c>Payment</c>/<c>Invoice</c>/<c>ExchangeDifference</c>), copied onto
     /// the resulting entry as the duplicate-post backstop (SDD-PAY-001 §2.5). <c>null</c> for a manual apply.
     /// </summary>
     public string? SourceDocumentType { get; init; }

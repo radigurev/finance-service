@@ -5,7 +5,7 @@ namespace Finance.ServiceModel.Events.Payments;
 /// <summary>
 /// Domain event published through the EF transactional outbox when an allocation row is removed and its matched
 /// amount released (SDD-PAY-002 §2.6, §2.10). Deallocation is sub-ledger matching, not posting: it creates,
-/// mutates, and reverses no journal entry and changes no GL figure — an allocation row is deliberately
+/// mutates, and reverses no journal entry itself — an allocation row is deliberately
 /// removable, and a mis-match is corrected by deleting the row rather than by a sign-flipped reversal.
 /// <para><b><see cref="OccurredAt"/> is an ORDERING TOKEN.</b> It MUST be stamped INSIDE the deallocation
 /// transaction and MUST NOT be re-stamped at outbox dispatch or publish time: a release whose token looked
@@ -32,11 +32,17 @@ public sealed record PaymentDeallocatedEvent : IFinanceEvent
     /// <summary>The cross-service identifier of the invoice the amount was released from.</summary>
     public required Guid InvoiceId { get; init; }
 
+    /// <summary>The payment's ledger direction; <c>null</c> on a message published before CHG-FEAT-001.</summary>
+    public PaymentDirection? Direction { get; init; }
+
     /// <summary>The transactional amount released back to the payment's unallocated balance.</summary>
     public required decimal ReleasedAmount { get; init; }
 
     /// <summary>The country-rounded base-currency value of the released amount at the payment's frozen rate.</summary>
     public required decimal BaseReleasedAmount { get; init; }
+
+    /// <summary>The signed exchange difference of the released match; <c>null</c> on a message published before CHG-FEAT-001.</summary>
+    public decimal? RealizedFxDifference { get; init; }
 
     /// <summary>The invoice's locally-owned settled amount AFTER the release.</summary>
     public required decimal InvoiceSettledAmount { get; init; }

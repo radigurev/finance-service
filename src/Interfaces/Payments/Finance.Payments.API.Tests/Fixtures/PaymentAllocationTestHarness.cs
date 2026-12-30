@@ -1,5 +1,6 @@
 using AutoMapper;
 using Finance.Common.Validation;
+using Finance.Country.Abstractions;
 using Finance.Infrastructure.Audit.Models;
 using Finance.Payments.API.Interfaces;
 using Finance.Payments.API.Services;
@@ -92,16 +93,19 @@ public sealed class PaymentAllocationTestHarness
     /// <summary>Builds a harness over the supplied context.</summary>
     /// <param name="db">The SQLite-backed payments context.</param>
     /// <param name="realizedFxHandler">An optional realized-FX seam override (the recording double by default).</param>
+    /// <param name="country">The country strategy, by default the fake without currency rules.</param>
     /// <returns>A wired harness.</returns>
     public static PaymentAllocationTestHarness Build(
         PaymentsDbContext db,
-        IRealizedFxHandler? realizedFxHandler = null)
+        IRealizedFxHandler? realizedFxHandler = null,
+        ICountryStrategy? country = null)
     {
         ArgumentNullException.ThrowIfNull(db);
 
         List<object> timeline = [];
         IMapper mapper = PaymentTestMapper.Create();
-        FakePaymentCountryStrategy country = new();
+        FakePaymentCountryStrategy fakeCountry = new();
+        country ??= fakeCountry;
         RecordingRealizedFxHandler recordingFx = new();
         StubCorrelationIdAccessor correlation = new();
         FixedTimeProvider clock = new();
@@ -123,7 +127,7 @@ public sealed class PaymentAllocationTestHarness
         return new PaymentAllocationTestHarness(
             db,
             service,
-            country,
+            fakeCountry,
             recordingFx,
             correlation,
             clock,

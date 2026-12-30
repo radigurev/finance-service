@@ -408,6 +408,38 @@ public sealed class PaymentAllocationSideEffectTests
     }
 
     [Test]
+    public async Task Deallocate_EventCarriesDirectionAndDifference()
+    {
+        // Arrange
+        Payment payment = PaymentBuilder.Create().WithCurrencyCode("EUR").WithExchangeRate(2.000000m).Build();
+        InvoiceOpenItem openItem = InvoiceOpenItemBuilder.Create()
+            .WithCurrencyCode("EUR")
+            .WithBookingExchangeRate(1.950000m)
+            .Build();
+        _scope.Context.Payments.Add(payment);
+        _scope.Context.InvoiceOpenItems.Add(openItem);
+        await _scope.Context.SaveChangesAsync(CancellationToken.None);
+        Result<AllocatePaymentResultDto> allocated = await AllocateAsync(payment, (openItem.InvoiceId, 300.00m));
+
+        // Act
+        Result<DeallocatePaymentResultDto> result = await _harness.Service.DeallocateAsync(
+            payment.Id,
+            allocated.Value!.Allocations.Single().Id,
+            allocated.Value.RowVersion,
+            reason: null,
+            CancellationToken.None);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True, result.ErrorCode);
+        PaymentDeallocatedEvent published = _harness.EventsOf<PaymentDeallocatedEvent>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(published.Direction, Is.EqualTo(PaymentDirection.AR));
+            Assert.That(published.RealizedFxDifference, Is.EqualTo(15.00m));
+        });
+    }
+
+    [Test]
     public async Task Deallocate_WithOptionalReason_PersistsReasonOnAuditRow()
     {
         // Arrange

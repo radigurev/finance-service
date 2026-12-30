@@ -193,7 +193,7 @@ public sealed class PostingEngine : IPostingEngine
         ApplyPostingRuleRequest request,
         decimal exchangeRate)
     {
-        bool isDebit = line.DebitOrCredit == PostingDebitOrCredit.Debit;
+        bool isDebit = (line.DebitOrCredit == PostingDebitOrCredit.Debit) != request.SwapSides;
         decimal baseAmount = _countryStrategy.ConvertToBase(amount, request.CurrencyCode, exchangeRate);
         return new JournalEntryLineRequest
         {

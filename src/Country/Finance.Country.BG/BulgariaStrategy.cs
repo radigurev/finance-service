@@ -9,7 +9,7 @@ namespace Finance.Country.BG;
 /// <c>BaseCurrencyCode = "EUR"</c>, and a small handful of НСС-flavoured default posting-rule templates.
 /// Stateless and pure (Strategy pattern, plain DI; no factory/resolver in v1).
 /// <para><b>SAMPLE / SEED DATA — pending accountant sign-off.</b> The posting-rule templates below
-/// (and the exact НСС account codes 411/701/4532/601/4531/401/503) are an illustrative starting point,
+/// (and the exact НСС account codes 411/701/4532/601/4531/401/503/624/724) are an illustrative starting point,
 /// NOT a claim of regulatory correctness. They MUST be validated by an accountant and are refined by the
 /// fuller BG strategy (SDD-CTRY-BG-001) before production use (FINANCE-MICROSERVICES-PLAN §10 risk #1).
 /// Once seeded into the SDD-FIN-006 rule store they are editable reference data.</para>
@@ -144,7 +144,11 @@ public sealed class BulgariaStrategy : ICountryStrategy
         BuildCreditNoteRule(),
         BuildDebitNoteRule(),
         BuildPaymentCustomerReceiptRule(),
-        BuildPaymentSupplierPaymentRule()
+        BuildPaymentSupplierPaymentRule(),
+        BuildRealizedFxGainReceivableRule(),
+        BuildRealizedFxLossReceivableRule(),
+        BuildRealizedFxGainPayableRule(),
+        BuildRealizedFxLossPayableRule()
     ];
 
     private static PostingRuleTemplate BuildSaleInvoiceRule() => new()
@@ -232,6 +236,54 @@ public sealed class BulgariaStrategy : ICountryStrategy
         [
             Line("401", PostingDebitOrCredit.Debit, PostingAmountSource.Gross),
             Line("503", PostingDebitOrCredit.Credit, PostingAmountSource.Gross)
+        ]
+    };
+
+    private static PostingRuleTemplate BuildRealizedFxGainReceivableRule() => new()
+    {
+        RuleKey = "REALIZED_FX_GAIN_AR",
+        Description = "Exchange gain on a customer receipt: debit customers, credit exchange gains.",
+        CountryCode = Bg,
+        Lines =
+        [
+            Line("411", PostingDebitOrCredit.Debit, PostingAmountSource.Gross),
+            Line("724", PostingDebitOrCredit.Credit, PostingAmountSource.Gross)
+        ]
+    };
+
+    private static PostingRuleTemplate BuildRealizedFxLossReceivableRule() => new()
+    {
+        RuleKey = "REALIZED_FX_LOSS_AR",
+        Description = "Exchange loss on a customer receipt: debit exchange losses, credit customers.",
+        CountryCode = Bg,
+        Lines =
+        [
+            Line("624", PostingDebitOrCredit.Debit, PostingAmountSource.Gross),
+            Line("411", PostingDebitOrCredit.Credit, PostingAmountSource.Gross)
+        ]
+    };
+
+    private static PostingRuleTemplate BuildRealizedFxGainPayableRule() => new()
+    {
+        RuleKey = "REALIZED_FX_GAIN_AP",
+        Description = "Exchange gain on a supplier payment: debit suppliers, credit exchange gains.",
+        CountryCode = Bg,
+        Lines =
+        [
+            Line("401", PostingDebitOrCredit.Debit, PostingAmountSource.Gross),
+            Line("724", PostingDebitOrCredit.Credit, PostingAmountSource.Gross)
+        ]
+    };
+
+    private static PostingRuleTemplate BuildRealizedFxLossPayableRule() => new()
+    {
+        RuleKey = "REALIZED_FX_LOSS_AP",
+        Description = "Exchange loss on a supplier payment: debit exchange losses, credit suppliers.",
+        CountryCode = Bg,
+        Lines =
+        [
+            Line("624", PostingDebitOrCredit.Debit, PostingAmountSource.Gross),
+            Line("401", PostingDebitOrCredit.Credit, PostingAmountSource.Gross)
         ]
     };
 

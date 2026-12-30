@@ -98,8 +98,8 @@ export interface UpdatePostingRuleRequest {
 
 /**
  * Mirrors `Finance.ServiceModel.Posting.ApplyPostingRuleRequest`. `amounts` is keyed by the numeric
- * `PostingAmountSource` value rendered as a string (System.Text.Json enum-key serialization). v1
- * SHOULD supply a base-currency context; multi-currency contexts are deferred to SDD-FIN-005.
+ * `PostingAmountSource` value rendered as a string (System.Text.Json enum-key serialization). The
+ * server converts the amounts at `exchangeRate`.
  */
 export interface ApplyPostingRuleRequest {
   ruleKey: string;

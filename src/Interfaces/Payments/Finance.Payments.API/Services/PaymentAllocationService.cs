@@ -30,8 +30,8 @@ namespace Finance.Payments.API.Services;
 /// sub-ledger matching layer: the allocation rows, the maintenance of the payment's allocated amount and the
 /// local open item's settled amount, the derived settlement state, the audit-first write, and the transactional
 /// outbox publish — all inside ONE transaction per call.
-/// <para><b>Matching, not posting.</b> No path here creates, mutates, or reverses a journal entry, changes any
-/// GL or trial-balance figure, changes the payment's status, or invokes
+/// <para><b>Matching, not posting.</b> No path here creates, mutates, or reverses a journal entry, changes the
+/// payment's status, or invokes
 /// <c>IWorkflowEngine&lt;Payment&gt;</c> — which is why the engine is deliberately NOT a dependency. Allocation
 /// rows are therefore mutable and removable: a mis-match is corrected by deleting the row, never by a
 /// sign-flipped reversal.</para>
@@ -62,7 +62,7 @@ public sealed class PaymentAllocationService
     /// <param name="chain">The ten-rule cross-aggregate invariant chain (SDD-INFRA-007).</param>
     /// <param name="amounts">The per-row base-amount and realized-FX calculator.</param>
     /// <param name="settlement">The single derived-settlement-status calculator.</param>
-    /// <param name="realizedFx">The dormant realized-FX seam invoked once per allocation row.</param>
+    /// <param name="realizedFx">The realized-FX seam invoked once per allocation row.</param>
     /// <param name="audit">The write-path audit service (SDD-AUDIT-001).</param>
     /// <param name="publishEndpoint">The transactional-outbox publish endpoint (SDD-INFRA-006).</param>
     /// <param name="currentUser">The authenticated-user accessor.</param>
@@ -153,8 +153,11 @@ public sealed class PaymentAllocationService
             return Result<AllocatePaymentResultDto>.Failure(validated.ErrorCode!, validated.Detail);
         }
 
-        return await ApplyAllocationsAsync(payment, request.Items, openItems, transaction, cancellationToken)
-            .ConfigureAwait(false);
+        ILookup<Guid, PaymentAllocation> invoiceMatches =
+            await LoadInvoiceMatchesAsync(openItems.Keys, cancellationToken).ConfigureAwait(false);
+
+        return await ApplyAllocationsAsync(
+            payment, request.Items, openItems, invoiceMatches, transaction, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -275,6 +278,7 @@ public sealed class PaymentAllocationService
         Payment payment,
         IReadOnlyList<AllocatePaymentItem> items,
         IReadOnlyDictionary<Guid, InvoiceOpenItem> openItems,
+        ILookup<Guid, PaymentAllocation> invoiceMatches,
         IDbContextTransaction transaction,
         CancellationToken cancellationToken)
     {
@@ -286,7 +290,9 @@ public sealed class PaymentAllocationService
         foreach (AllocatePaymentItem item in items)
         {
             InvoiceOpenItem openItem = openItems[item.InvoiceId];
-            PaymentAllocation allocation = BuildAllocation(payment, openItem, item, occurredAt);
+            AllocationAmounts amounts = _amounts.Compute(
+                payment, openItem, item.AllocatedAmount, [.. existing, .. created], invoiceMatches[item.InvoiceId]);
+            PaymentAllocation allocation = BuildAllocation(payment, item, amounts, occurredAt);
 
             Result handled = await _realizedFx
                 .HandleAsync(BuildFxContext(payment, openItem, allocation), cancellationToken)
@@ -418,12 +424,10 @@ public sealed class PaymentAllocationService
 
     private PaymentAllocation BuildAllocation(
         Payment payment,
-        InvoiceOpenItem openItem,
         AllocatePaymentItem item,
+        AllocationAmounts amounts,
         DateTimeOffset occurredAt)
     {
-        AllocationAmounts amounts = _amounts.Compute(payment, openItem, item.AllocatedAmount);
-
         return new PaymentAllocation
         {
             PaymentId = payment.Id,
@@ -608,8 +612,10 @@ public sealed class PaymentAllocationService
         PaymentId = payment.Id,
         DocumentNumber = payment.DocumentNumber!,
         InvoiceId = allocation.InvoiceId,
+        Direction = payment.Direction,
         ReleasedAmount = allocation.AllocatedAmount,
         BaseReleasedAmount = allocation.BaseAllocatedAmount,
+        RealizedFxDifference = allocation.RealizedFxDifference,
         InvoiceSettledAmount = openItem.SettledAmount,
         InvoiceSettlementStatus = DeriveStatus(openItem),
         DeallocatedAt = occurredAt
@@ -690,6 +696,19 @@ public sealed class PaymentAllocationService
             .ConfigureAwait(false);
 
         return openItems.ToDictionary(item => item.InvoiceId);
+    }
+
+    private async Task<ILookup<Guid, PaymentAllocation>> LoadInvoiceMatchesAsync(
+        IReadOnlyCollection<Guid> invoiceIds,
+        CancellationToken cancellationToken)
+    {
+        List<PaymentAllocation> matches = await Db.PaymentAllocations
+            .AsNoTracking()
+            .Where(allocation => invoiceIds.Contains(allocation.InvoiceId))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return matches.ToLookup(allocation => allocation.InvoiceId);
     }
 
     private Result ApplyConcurrencyToken(Payment payment, string rowVersion)

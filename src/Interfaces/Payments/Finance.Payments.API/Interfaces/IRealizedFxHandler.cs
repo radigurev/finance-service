@@ -3,16 +3,8 @@ using Finance.Common.Results;
 namespace Finance.Payments.API.Interfaces;
 
 /// <summary>
-/// The DORMANT realized-FX seam (SDD-PAY-002 §2.9). The allocation service computes the signed base-currency
-/// difference between the two documents' frozen rates, stores it on the allocation row, and hands it here — once
-/// per allocation row, INSIDE the allocation transaction. A non-success result FAILS the whole allocation.
-/// <para>The only registered implementation in v1 is <c>NoOpRealizedFxHandler</c>, which always succeeds, so
-/// allocation works end-to-end while SDD-FIN-005 is unauthored. Posting the difference to a country FX
-/// gain/loss account through the Posting Engine is DEFERRED to that spec, and this seam is its ONLY extension
-/// point — no change to the allocation code, the stored column, or the events will be required.</para>
-/// <para>The seam MUST be invoked even when the computed difference is <c>0.00</c>: the invocation is the
-/// contract, not the value. This mirrors the way SDD-FIN-002 §2.7 shipped <c>IPostingPeriodGuard</c> with an
-/// always-open default so posting worked before SDD-FIN-004 existed.</para>
+/// Receives the exchange difference of each allocation row INSIDE the allocation transaction, also when it is
+/// <c>0.00</c> (SDD-PAY-002 §2.9). A non-success result FAILS the whole allocation.
 /// </summary>
 public interface IRealizedFxHandler
 {

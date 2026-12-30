@@ -25,14 +25,13 @@ public sealed record PaymentAllocationDto
     public required decimal AllocatedAmount { get; init; }
 
     /// <summary>
-    /// The country-rounded base-currency value of the applied amount at the payment's frozen rate. A REPORTING
-    /// figure only — allocation posts nothing, so it is not a journal-entry base amount.
+    /// The payment's share of the applied amount in the base currency (SDD-PAY-002 §2.9).
     /// </summary>
     public required decimal BaseAllocatedAmount { get; init; }
 
     /// <summary>
-    /// The signed document-level base-currency difference between the two documents' frozen rates
-    /// (SDD-PAY-002 §2.9). Informational only until SDD-FIN-005 posts it.
+    /// The signed base-currency difference between the payment's share and the invoice's share of the match,
+    /// posted by Journal (SDD-PAY-002 §2.9).
     /// </summary>
     public required decimal RealizedFxDifference { get; init; }
 

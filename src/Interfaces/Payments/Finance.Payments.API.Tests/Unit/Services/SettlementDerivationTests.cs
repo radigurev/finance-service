@@ -1,6 +1,7 @@
 using System.Reflection;
 using Finance.Common.Enums;
 using Finance.Common.Results;
+using Finance.Country.BG;
 using Finance.Payments.API.Interfaces;
 using Finance.Payments.API.Services;
 using Finance.Payments.API.Tests.Builders;
@@ -15,10 +16,9 @@ using NUnit.Framework;
 namespace Finance.Payments.API.Tests.Unit.Services;
 
 /// <summary>
-/// Unit tests for the derived settlement state and the DORMANT realized-FX seam (SDD-PAY-002 §2.8, §2.9, §6.3): the
+/// Unit tests for the derived settlement state and the exchange difference (SDD-PAY-002 §2.8, §2.9, §6.3): the
 /// exact two-decimal derivation with no tolerance band, the country-rounded base allocated amount, the signed
-/// document-level FX difference, and the seam being invoked once per allocation row INSIDE the transaction while
-/// posting nothing.
+/// exchange difference, and the seam being invoked once per allocation row INSIDE the transaction.
 /// </summary>
 [TestFixture]
 [Category("SDD-PAY-002")]
@@ -114,7 +114,7 @@ public sealed class SettlementDerivationTests
             .Build();
 
         // Act
-        AllocationAmounts amounts = _amounts.Compute(payment, openItem, 333.33m);
+        AllocationAmounts amounts = _amounts.Compute(payment, openItem, 333.33m, [], []);
 
         // Assert
         Assert.Multiple(() =>
@@ -123,7 +123,7 @@ public sealed class SettlementDerivationTests
             Assert.That(
                 _country.ApplyTaxRoundingCallCount,
                 Is.EqualTo(2),
-                "both the base amount and the FX difference are rounded through the country strategy");
+                "both shares are rounded through the country strategy");
         });
     }
 
@@ -137,7 +137,7 @@ public sealed class SettlementDerivationTests
             .Build();
 
         // Act
-        AllocationAmounts amounts = _amounts.Compute(payment, openItem, 500.00m);
+        AllocationAmounts amounts = _amounts.Compute(payment, openItem, 500.00m, [], []);
 
         // Assert
         Assert.That(amounts.RealizedFxDifference, Is.EqualTo(0.00m));
@@ -154,14 +154,71 @@ public sealed class SettlementDerivationTests
             .Build();
 
         // Act
-        AllocationAmounts positive = _amounts.Compute(strongerPayment, openItem, 1000.00m);
-        AllocationAmounts negative = _amounts.Compute(weakerPayment, openItem, 1000.00m);
+        AllocationAmounts positive = _amounts.Compute(strongerPayment, openItem, 1000.00m, [], []);
+        AllocationAmounts negative = _amounts.Compute(weakerPayment, openItem, 1000.00m, [], []);
 
         // Assert
         Assert.Multiple(() =>
         {
             Assert.That(positive.RealizedFxDifference, Is.EqualTo(50.00m));
             Assert.That(negative.RealizedFxDifference, Is.EqualTo(-50.00m));
+        });
+    }
+
+    [Test]
+    public void Compute_FullMatch_DiffersByTheRoundedLedgerAmounts()
+    {
+        // Arrange
+        AllocationAmountCalculator amounts = new(new BulgariaStrategy());
+        Payment payment = PaymentBuilder.Create()
+            .WithCurrencyCode("USD")
+            .WithAmount(333.33m)
+            .WithExchangeRate(0.923456m)
+            .Build();
+        InvoiceOpenItem openItem = InvoiceOpenItemBuilder.Create()
+            .WithCurrencyCode("USD")
+            .WithGrossTotal(333.33m)
+            .WithBookingExchangeRate(0.912345m)
+            .Build();
+
+        // Act
+        AllocationAmounts result = amounts.Compute(payment, openItem, 333.33m, [], []);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.BaseAllocatedAmount, Is.EqualTo(307.82m));
+            Assert.That(result.RealizedFxDifference, Is.EqualTo(3.71m));
+        });
+    }
+
+    [Test]
+    public async Task Allocate_SecondHalfOfALevInvoice_TakesTheLeftoverCent()
+    {
+        // Arrange
+        _harness = PaymentAllocationTestHarness.Build(_scope.Context, country: new BulgariaStrategy());
+        Payment first = await SeedLevPaymentAsync("RCT-2026-000001");
+        Payment second = await SeedLevPaymentAsync("RCT-2026-000002");
+        InvoiceOpenItem openItem = InvoiceOpenItemBuilder.Create()
+            .WithCurrencyCode("BGN")
+            .WithBaseCurrencyCode("EUR")
+            .WithGrossTotal(100.00m)
+            .WithBookingExchangeRate(0.511292m)
+            .Build();
+        _scope.Context.InvoiceOpenItems.Add(openItem);
+        await _scope.Context.SaveChangesAsync(CancellationToken.None);
+
+        // Act
+        Result<AllocatePaymentResultDto> firstHalf = await AllocateAsync(first, (openItem.InvoiceId, 50.00m));
+        Result<AllocatePaymentResultDto> secondHalf = await AllocateAsync(second, (openItem.InvoiceId, 50.00m));
+
+        // Assert
+        Assert.That(firstHalf.IsSuccess, Is.True, firstHalf.ErrorCode);
+        Assert.That(secondHalf.IsSuccess, Is.True, secondHalf.ErrorCode);
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstHalf.Value!.Allocations.Single().RealizedFxDifference, Is.EqualTo(0.00m));
+            Assert.That(secondHalf.Value!.Allocations.Single().RealizedFxDifference, Is.EqualTo(-0.01m));
         });
     }
 
@@ -322,7 +379,9 @@ public sealed class SettlementDerivationTests
                 _amounts.Compute(
                     PaymentBuilder.Create().WithExchangeRate(1.000001m).Build(),
                     InvoiceOpenItemBuilder.Create().WithBookingExchangeRate(1.000000m).Build(),
-                    100000.00m).RealizedFxDifference,
+                    100000.00m,
+                    [],
+                    []).RealizedFxDifference,
                 Is.EqualTo(0.10m));
         });
     }
@@ -333,6 +392,23 @@ public sealed class SettlementDerivationTests
     private async Task<Payment> SeedPaymentAsync(decimal amount)
     {
         Payment payment = PaymentBuilder.Create().WithAmount(amount).Build();
+        _scope.Context.Payments.Add(payment);
+        await _scope.Context.SaveChangesAsync(CancellationToken.None);
+        return payment;
+    }
+
+    /// <summary>Persists a confirmed payment of 50.00 BGN, booked at 25.56 EUR.</summary>
+    /// <param name="documentNumber">The payment document number.</param>
+    /// <returns>The persisted payment.</returns>
+    private async Task<Payment> SeedLevPaymentAsync(string documentNumber)
+    {
+        Payment payment = PaymentBuilder.Create()
+            .WithDocumentNumber(documentNumber)
+            .WithCurrencyCode("BGN")
+            .WithBaseCurrencyCode("EUR")
+            .WithAmount(50.00m)
+            .WithExchangeRate(0.511292m)
+            .Build();
         _scope.Context.Payments.Add(payment);
         await _scope.Context.SaveChangesAsync(CancellationToken.None);
         return payment;

@@ -4,12 +4,8 @@ namespace Finance.Payments.API.Interfaces;
 
 /// <summary>
 /// The input handed to <see cref="IRealizedFxHandler"/> once per allocation row, inside the allocation
-/// transaction (SDD-PAY-002 §2.4 step 5b, §2.9). It carries the two DOCUMENT-level frozen rates the difference
-/// is computed from — the payment's own <see cref="PaymentExchangeRate"/> and the invoice's mirrored
-/// <see cref="BookingExchangeRate"/> — never a journal-entry line rate: allocation posts nothing and the
-/// ledger holds no rate-converted base amounts to reconcile against.
-/// <para>The gain-versus-loss INTERPRETATION per <see cref="Direction"/> is owned by the eventual SDD-FIN-005
-/// posting rule and is deliberately NOT baked into <see cref="RealizedFxDifference"/>, which is stored signed.</para>
+/// transaction (SDD-PAY-002 §2.4 step 5b, §2.9). It carries the rates of both documents — the payment's own
+/// <see cref="PaymentExchangeRate"/> and the invoice's mirrored <see cref="BookingExchangeRate"/>.
 /// </summary>
 public sealed record RealizedFxContext
 {
@@ -34,13 +30,11 @@ public sealed record RealizedFxContext
     /// <summary>The rate the PAYMENT froze at creation.</summary>
     public required decimal PaymentExchangeRate { get; init; }
 
-    /// <summary>The rate the INVOICE froze at creation, mirrored onto the local projection.</summary>
+    /// <summary>The rate the INVOICE froze at confirm, mirrored onto the local projection.</summary>
     public required decimal BookingExchangeRate { get; init; }
 
     /// <summary>
-    /// The signed, country-rounded base-currency difference
-    /// (<c>AllocatedAmount × (PaymentExchangeRate − BookingExchangeRate)</c>). Exactly <c>0.00</c> whenever the
-    /// two rates agree, which is the common path.
+    /// The signed base-currency difference between the payment's share and the invoice's share of the match.
     /// </summary>
     public required decimal RealizedFxDifference { get; init; }
 

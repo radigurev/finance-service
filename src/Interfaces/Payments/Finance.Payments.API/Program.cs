@@ -137,8 +137,8 @@ static void ConfigureAllocation(IServiceCollection services)
     services.AddScoped<SettlementStatusCalculator>();
     services.AddScoped<IPaymentAllocationService, PaymentAllocationService>();
 
-    // SDD-PAY-002 §2.9: the realized-FX seam is DORMANT — the only registered handler is the no-op, so
-    // allocation works end-to-end while SDD-FIN-005 is unauthored. Posting the difference is that spec's.
+    // SDD-PAY-002 §2.9: Journal posts the exchange difference from the allocation events, so the only
+    // registered handler does nothing.
     services.AddScoped<IRealizedFxHandler, NoOpRealizedFxHandler>();
 
     // SDD-PAY-002 §2.5: the TEN cross-aggregate invariant rules, registered in the documented order. The

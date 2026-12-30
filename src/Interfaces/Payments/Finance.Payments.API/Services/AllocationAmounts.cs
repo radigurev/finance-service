@@ -9,16 +9,14 @@ namespace Finance.Payments.API.Services;
 public sealed record AllocationAmounts
 {
     /// <summary>
-    /// The country-rounded base-currency value of the applied amount at the PAYMENT's frozen rate. A REPORTING
-    /// figure only: allocation posts nothing and the ledger stores no rate-converted base amounts, so it is
-    /// never reconciled against a journal-entry base amount.
+    /// The payment's share in the base currency; the match that uses up the payment takes what the other
+    /// matches left.
     /// </summary>
     public required decimal BaseAllocatedAmount { get; init; }
 
     /// <summary>
-    /// The SIGNED, country-rounded DOCUMENT-level base-currency difference between the two frozen rates.
-    /// Exactly <c>0.00</c> when the rates agree. Informational only until SDD-FIN-005 posts it: it is never
-    /// netted into the allocated amount, the base allocated amount, the invoice's settled amount, or the derived
+    /// The SIGNED base-currency difference between the payment's share and the invoice's share, posted by
+    /// Journal. It is never netted into the allocated amount, the invoice's settled amount, or the derived
     /// settlement status.
     /// </summary>
     public required decimal RealizedFxDifference { get; init; }

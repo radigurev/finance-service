@@ -6,7 +6,7 @@ namespace Finance.Payments.DBModel.Models;
 /// A single sub-ledger MATCH row recording that <see cref="AllocatedAmount"/> of a payment settles a specific
 /// invoice (SDD-PAY-002 §2.1). Composed under the <see cref="Payment"/> aggregate and cascade-deleted with it.
 /// <para>Allocation is matching, NOT posting: creating or removing a row creates, mutates, and reverses no
-/// journal entry, changes no GL or trial-balance figure, and never invokes the payment workflow engine.
+/// journal entry itself and never invokes the payment workflow engine.
 /// Because nothing is posted, a row is deliberately MUTABLE and REMOVABLE — a mis-match is corrected by
 /// deleting the row and creating the right one, never by a sign-flipped reversal.</para>
 /// <para>The identity is <c>INT IDENTITY</c> rather than a sequential GUID because a row is never individually
@@ -39,18 +39,14 @@ public sealed class PaymentAllocation
     public decimal AllocatedAmount { get; set; }
 
     /// <summary>
-    /// The country-rounded base-currency value of <see cref="AllocatedAmount"/> at the payment's frozen rate.
-    /// A REPORTING figure only: allocation posts nothing and the ledger stores no rate-converted base amounts,
-    /// so this is never reconciled against a journal-entry base amount.
+    /// The payment's share of <see cref="AllocatedAmount"/> in the base currency (SDD-PAY-002 §2.9).
     /// </summary>
     public decimal BaseAllocatedAmount { get; set; }
 
     /// <summary>
-    /// The SIGNED document-level base-currency difference that arises when the payment's frozen exchange rate
-    /// differs from the invoice's frozen booking rate (SDD-PAY-002 §2.9). Positive means the payment's own
-    /// recorded base value exceeded the invoice's for the allocated portion. Informational only until
-    /// SDD-FIN-005 posts it: it changes no GL figure and is never netted into any amount or into the derived
-    /// settlement status.
+    /// The SIGNED base-currency difference between the payment's share and the invoice's share, posted by
+    /// Journal (SDD-PAY-002 §2.9). Positive means that the payment's share is the larger one. It is never
+    /// netted into any amount or into the derived settlement status.
     /// </summary>
     public decimal RealizedFxDifference { get; set; }
 
