@@ -43,7 +43,7 @@ This spec defines two capabilities, both in the **existing** `Finance.Journal.AP
 - **Account selection by type/tag** — v1 `AccountSelector` is an account **code** string (resolved to `AccountId`); richer selection is future (§7).
 - **Rule versioning / effective-dating** — v1 rules are mutable reference data with no temporal versioning; a future CHG MAY add effective-dated rule versions.
 - **Tax computation** — the engine does NOT compute Net/Tax/Gross; the caller supplies them in the amount context. Tax calculation is SDD-INV-001 / SDD-CTRY-BG-001 (`ICountryStrategy.ApplyTaxRounding`, deferred per SDD-CTRY-001 §1).
-- **FX rate resolution** — the caller supplies the line currency + base amounts (or a single-currency context in base); automatic rate lookup is SDD-FIN-005. v1 SHOULD assume a base-currency context (§2.3).
+- **Automatic rate lookup** — SDD-FIN-005. The caller supplies the rate.
 - **Reversal of rule-derived entries** — reversal is the existing SDD-FIN-002 surface (`POST /api/v1/journal-entries/{id}/reverse`); the engine adds nothing.
 
 ## 2. Behavior
@@ -66,24 +66,25 @@ This spec defines two capabilities, both in the **existing** `Finance.Journal.AP
 ### 2.3 Posting Engine — `ApplyAsync` (MUST)
 - `IPostingEngine.ApplyAsync(ApplyPostingRuleRequest request, CancellationToken ct)` MUST:
   1. **Resolve** the active `PostingRule` by `request.RuleKey`. A key that does not exist OR resolves to an `IsActive == false` rule MUST fail with `POSTING_RULE_NOT_FOUND` (no entry created). (Inactive is surfaced as not-found for apply — an inactive rule is not applicable; the distinction is visible via the CRUD `GET`.)
-  2. **Materialize** each line: for each `PostingRuleLine`, look up the amount in `request.Amounts` keyed by the line's `AmountSource`. A required source missing from the context (or present but, by §3, not a valid monetary value) MUST fail with `MISSING_POSTING_AMOUNT` (no entry created). The `AmountSource`→amount resolution MUST be a simple enum-driven `switch`/dictionary lookup — NOT a class-per-source hierarchy. A line whose resolved amount is `0` MUST be skipped: no `JournalEntryLineRequest` is built for it and its `AccountSelector` is not resolved, because SDD-FIN-001 §2.4 forbids zero-amount lines.
-  3. Place the resolved amount on the **debit** side (`DebitAmount`) when the line is `Debit`, or the **credit** side (`CreditAmount`) when `Credit`, building a `JournalEntryLineRequest` per remaining line with the resolved `AccountId` (from `AccountSelector`, §2.2, honoring any `request.AccountOverrides`), the `request.CurrencyCode`, the rate (`1.000000` for a base-currency context — §1 deferred FX), and the base amounts equal to the transactional amounts when the context is in base currency.
-  4. **Defensive early balance check (§2.4)** — if Σ debits ≠ Σ credits in base currency, fail with `POSTING_RULE_UNBALANCED` BEFORE any draft is created.
-  5. Build a `CreateJournalEntryRequest` (`EntryDate = request.EntryDate`, `Description = request.Description` (or a rule-derived default), `Lines = materialized lines`) and call `IJournalEntryService.CreateDraftAsync(request, baseCurrencyCode, ct)` where `baseCurrencyCode` comes from `ICountryStrategy.BaseCurrencyCode` (SDD-CTRY-001) / configuration — the SAME source SDD-FIN-002 §2.3 uses.
-  6. If `request.PostImmediately` is true, call `IJournalEntryService.PostAsync(draft.Id, …, ct)` (SDD-FIN-002 §2.4) to post the draft (gapless number, audit-first→outbox `JournalEntryPostedEvent`, all atomic — owned by FIN-002). If false, leave the entry as a `Draft` for later manual posting.
-  7. Return `Result<JournalEntryDto>` carrying the created (draft or posted) entry. The engine MUST NOT swallow a failure from `IJournalEntryService` — a JE-path failure (e.g. `UNBALANCED_ENTRY`, `ACCOUNT_NOT_POSTABLE`, `POSTING_PERIOD_CLOSED`) MUST propagate as the result (the engine's early check catches malformed rules; the JE path remains the authority on the full SDD-FIN-001 surface and period lock SDD-FIN-004).
+  2. **Resolve the rate.** `1.000000` when `request.CurrencyCode` is the base currency, otherwise `ICountryStrategy.FixedExchangeRate`, otherwise `request.ExchangeRate`. Without a rate above `0` the engine MUST fail with `EXCHANGE_RATE_REQUIRED` (no entry created).
+  3. **Materialize** each line: for each `PostingRuleLine`, look up the amount in `request.Amounts` keyed by the line's `AmountSource`. A required source missing from the context (or present but, by §3, not a valid monetary value) MUST fail with `MISSING_POSTING_AMOUNT` (no entry created). The `AmountSource`→amount resolution MUST be a simple enum-driven `switch`/dictionary lookup — NOT a class-per-source hierarchy. A line whose resolved amount is `0` MUST be skipped: no `JournalEntryLineRequest` is built for it and its `AccountSelector` is not resolved, because SDD-FIN-001 §2.4 forbids zero-amount lines.
+  4. Place the resolved amount on the **debit** side (`DebitAmount`) when the line is `Debit`, or the **credit** side (`CreditAmount`) when `Credit`, building a `JournalEntryLineRequest` per remaining line with the resolved `AccountId` (from `AccountSelector`, §2.2, honoring any `request.AccountOverrides`), the `request.CurrencyCode`, the resolved rate, and the base amounts from `ICountryStrategy.ConvertToBase`.
+  5. **Defensive early balance check (§2.4)** — if Σ debits ≠ Σ credits of the document amounts, fail with `POSTING_RULE_UNBALANCED` BEFORE any draft is created.
+  6. Build a `CreateJournalEntryRequest` (`EntryDate = request.EntryDate`, `Description = request.Description` (or a rule-derived default), `Lines = materialized lines`) and call `IJournalEntryService.CreateDraftAsync(request, baseCurrencyCode, ct)` where `baseCurrencyCode` comes from `ICountryStrategy.BaseCurrencyCode` (SDD-CTRY-001) — the SAME source SDD-FIN-002 §2.3 uses.
+  7. If `request.PostImmediately` is true, call `IJournalEntryService.PostAsync(draft.Id, …, ct)` (SDD-FIN-002 §2.4) to post the draft (gapless number, audit-first→outbox `JournalEntryPostedEvent`, all atomic — owned by FIN-002). If false, leave the entry as a `Draft` for later manual posting.
+  8. Return `Result<JournalEntryDto>` carrying the created (draft or posted) entry. The engine MUST NOT swallow a failure from `IJournalEntryService` — a JE-path failure (e.g. `UNBALANCED_ENTRY`, `ACCOUNT_NOT_POSTABLE`, `POSTING_PERIOD_CLOSED`) MUST propagate as the result (the engine's early check catches malformed rules; the JE path remains the authority on the full SDD-FIN-001 surface and period lock SDD-FIN-004).
 - The engine MUST NOT reimplement drafting, numbering, posting, audit, or the outbox — it composes `IJournalEntryService`. It MUST NOT publish any new event.
 - Requires permission `finance.posting:apply` (§2.8).
 
 ### 2.4 Defensive early balance check (MUST)
-- After materializing the lines (§2.3 step 2-3) and BEFORE calling `CreateDraftAsync`, the engine MUST compute Σ base debits and Σ base credits and, if they differ to the cent (`DECIMAL(18,2)`), fail with `POSTING_RULE_UNBALANCED` — no draft, no number, no audit row, no event.
+- After materializing the lines and BEFORE calling `CreateDraftAsync`, the engine MUST compare Σ debits and Σ credits of the document amounts and, if they differ, fail with `POSTING_RULE_UNBALANCED` — no draft, no number, no audit row, no event. Then it compares the base amounts. Each line is rounded by itself, so they can differ by one cent. The cent MUST go on the `Net` line; the `Gross` and `Tax` lines keep their converted amounts. A larger difference, or one without a `Net` line, MUST fail with `POSTING_RULE_UNBALANCED`.
 - This is **defensive**, not authoritative: the JE path (SDD-FIN-001 §2.3, re-checked at post in SDD-FIN-002 §2.2) is the authority and would also reject an unbalanced entry. The early check exists so a misconfigured rule (e.g. a `SALE_INVOICE` whose lines do not net for the supplied `Net`/`Tax`/`Gross`) fails with a precise, rule-specific domain code rather than a generic `UNBALANCED_ENTRY` after burning effort. It MUST NOT be the only balance check — the engine MUST still let the JE path validate.
 - All arithmetic MUST be `decimal` / `DECIMAL(18,2)`, never `double`/`float` (SDD-FIN-005 / SDD-INFRA-001 / CLAUDE.md §0.3).
 
 ### 2.5 Amount context (MUST)
-- `ApplyPostingRuleRequest` MUST carry: `RuleKey` (string), `Amounts` (a map `PostingAmountSource → decimal`, e.g. `{ Net: 100.00, Tax: 20.00, Gross: 120.00 }`), `CurrencyCode` (ISO 4217), `EntryDate` (`DateTimeOffset`), `Description` (string, optional — defaults to the rule description + a reference), optional `AccountOverrides` (a map `AccountSelector → AccountId`/code allowing the caller to redirect a line's account, e.g. a specific customer's receivable sub-account), and `PostImmediately` (bool; default true).
-- The `Amounts` map MUST contain an entry for every `AmountSource` referenced by the resolved rule's lines; a missing one → `MISSING_POSTING_AMOUNT` (§2.3 step 2). Extra amounts not referenced by any line MUST be ignored (forward-compatible).
-- The context is currency-agnostic in shape but v1 SHOULD be supplied in the base currency (`CurrencyCode == ICountryStrategy.BaseCurrencyCode`); multi-currency contexts (with rates + base amounts) are SDD-FIN-005. If a non-base currency is supplied without enough rate information to compute base amounts, the resulting lines will fail the JE path's reconciliation (SDD-FIN-001 §2.7) — v1 does not resolve rates.
+- `ApplyPostingRuleRequest` MUST carry: `RuleKey` (string), `Amounts` (a map `PostingAmountSource → decimal`, e.g. `{ Net: 100.00, Tax: 20.00, Gross: 120.00 }`), `CurrencyCode` (ISO 4217), `ExchangeRate` (decimal, optional; required for a foreign currency without a fixed rate), `EntryDate` (`DateTimeOffset`), `Description` (string, optional — defaults to the rule description + a reference), optional `AccountOverrides` (a map `AccountSelector → AccountId`/code allowing the caller to redirect a line's account, e.g. a specific customer's receivable sub-account), and `PostImmediately` (bool; default true).
+- The `Amounts` map MUST contain an entry for every `AmountSource` referenced by the resolved rule's lines; a missing one → `MISSING_POSTING_AMOUNT` (§2.3 step 3). Extra amounts not referenced by any line MUST be ignored (forward-compatible).
+- The context MAY be in any active currency. The engine does not look up rates (SDD-FIN-005).
 
 ### 2.6 Audit (MUST — SDD-AUDIT-001)
 - Posting-rule **mutations** (create, update, deactivate) MUST write an `audit.OperationsEvents` row in the SAME transaction, CoA-style (SDD-ACCT-001 / SDD-AUDIT-001): `Create` with `BeforeJson = null`, `Update`/`StateChange` with the prior snapshot. Deactivation is a sensitive-enough state change to record but does NOT require a mandatory `Reason` (it is not on SDD-AUDIT-001's mandatory-reason list — period close / reversal / permission revocation are).
@@ -103,6 +104,7 @@ This spec defines two capabilities, both in the **existing** `Finance.Journal.AP
 - **Unbalanced applied rule.** A rule whose materialized lines do not net to zero for the supplied amounts (e.g. `SALE_INVOICE` where `Gross ≠ Net + Tax`) MUST fail with `POSTING_RULE_UNBALANCED` BEFORE any draft is created — no number, no event, no audit row (§2.4).
 - **Missing required amount.** Applying a rule whose lines reference an `AmountSource` (e.g. `Tax`) that is absent from `request.Amounts` MUST fail with `MISSING_POSTING_AMOUNT` before any draft is created.
 - **Zero amount.** A source with the amount `0` (e.g. `Tax` on an invoice with 0% VAT) MUST NOT stop the posting: the entry is built from the other lines. A missing source still fails with `MISSING_POSTING_AMOUNT`. When every amount is `0`, no line remains and the journal path rejects the entry with `MIN_TWO_LINES_REQUIRED` (SDD-FIN-001).
+- **Foreign currency without a rate.** MUST fail with `EXCHANGE_RATE_REQUIRED` before any draft is created.
 - **Unknown or inactive rule key.** Applying a `RuleKey` that does not exist, or that resolves to an `IsActive == false` rule, MUST fail with `POSTING_RULE_NOT_FOUND` — never create an entry.
 - **Duplicate rule key on create.** Creating a `PostingRule` with a `RuleKey` that already exists MUST fail with `DUPLICATE_POSTING_RULE_KEY` (validation chain, SDD-INFRA-007) — no row written.
 - **Cache invalidation on rule update.** After a `PUT` changes a rule's lines, the next `ApplyAsync` for that `RuleKey` MUST use the NEW lines (the mutation MUST have invalidated `finance-journal:posting-rule:*`) — a `[Unit]`/`[Integration]` test MUST assert the post-update apply reflects the change, not a stale cache.
@@ -124,6 +126,7 @@ This spec defines two capabilities, both in the **existing** `Finance.Journal.AP
 | Apply | `RuleKey` | NotEmpty | `INVALID_POSTING_RULE_KEY` |
 | Apply | `Amounts` | NotEmpty; every value finite, non-negative `decimal` | `MISSING_POSTING_AMOUNT` |
 | Apply | `CurrencyCode` | NotEmpty, ISO 4217 alpha-3 shape | `INVALID_LINE_CURRENCY` (from SDD-FIN-001, reused) |
+| Apply | `CurrencyCode` | `BGN` only with an `EntryDate` before 1 January 2026; HTTP requests only | `CURRENCY_NOT_ALLOWED` |
 | Apply | `EntryDate` | Required | `INVALID_ENTRY_DATE` (from SDD-FIN-001/002, reused) |
 | List | `FilterRequest.PageSize` | ≤ 200 (SDD-INFRA-005) | `PAGE_SIZE_TOO_LARGE` (from `FilterErrorCodes`, reused) |
 
@@ -135,7 +138,8 @@ This spec defines two capabilities, both in the **existing** `Finance.Journal.AP
 | Create/Update rule | lines include ≥ 1 `Debit` AND ≥ 1 `Credit` (structurally balanceable) | `POSTING_RULE_UNBALANCED` |
 | Apply | resolved rule exists AND `IsActive` | `POSTING_RULE_NOT_FOUND` |
 | Apply | every line's `AmountSource` present in `Amounts` | `MISSING_POSTING_AMOUNT` |
-| Apply | materialized Σ debits == Σ credits (base, to the cent) | `POSTING_RULE_UNBALANCED` |
+| Apply | a rate above `0` for a foreign currency (§2.3 step 2) | `EXCHANGE_RATE_REQUIRED` |
+| Apply | materialized Σ debits == Σ credits (document amounts, to the cent) | `POSTING_RULE_UNBALANCED` |
 | Apply (delegated) | full SDD-FIN-001 surface + period lock (SDD-FIN-004) | propagated from `IJournalEntryService` (`UNBALANCED_ENTRY`, `ACCOUNT_NOT_POSTABLE`, `POSTING_PERIOD_CLOSED`, …) |
 
 ### 3.3 State-based
@@ -161,6 +165,8 @@ All errors are RFC-7807 ProblemDetails per SDD-INFRA-001: `title` = code (SCREAM
 | `INVALID_POSTING_RULE_KEY` | 400 | `RuleKey` empty / too long / malformed | Validation (shape) |
 | `INVALID_POSTING_RULE_LINE` | 400 | A line has empty `AccountSelector` or an invalid `DebitOrCredit`/`AmountSource` enum | Validation (shape) |
 | `POSTING_RULE_ACCOUNT_NOT_FOUND` | 422 | An `AccountSelector` code resolves to no postable account at apply time (resolution is lazy at apply, §2.2) | Unprocessable (reference) |
+| `CURRENCY_NOT_ALLOWED` | 400 | Apply in BGN with an `EntryDate` of 2026 or later (from `CommonErrorCodes`) | Validation |
+| `EXCHANGE_RATE_REQUIRED` | 400 | Apply in a foreign currency without a rate above `0` (from `CommonErrorCodes`) | Validation |
 
 Constants MUST live in a NEW `Finance.Common/ErrorCodes/PostingErrorCodes.cs`:
 `POSTING_RULE_NOT_FOUND`, `DUPLICATE_POSTING_RULE_KEY`, `POSTING_RULE_HAS_NO_LINES`, `POSTING_RULE_UNBALANCED`, `MISSING_POSTING_AMOUNT`, `INVALID_POSTING_RULE_KEY`, `INVALID_POSTING_RULE_LINE`, `POSTING_RULE_ACCOUNT_NOT_FOUND`. Each `.WithErrorCode(...)` call MUST reference one of these constants — never a raw string (CLAUDE.md §0.3). `CONCURRENT_MODIFICATION` is referenced from `CommonErrorCodes` (single source) — NOT redefined. `INVALID_LINE_CURRENCY` / `INVALID_ENTRY_DATE` are referenced from `JournalErrorCodes` (SDD-FIN-001/002, reused). `PAGE_SIZE_TOO_LARGE` is referenced from `FilterErrorCodes` (SDD-INFRA-005, reused).
@@ -175,6 +181,7 @@ The `DefaultErrorCodeToStatusMap` (SDD-INFRA-009) maps `*_NOT_FOUND`→404, `*_C
 
 - **v1 — Initial specification (Batch 14).** `PostingRule`/`PostingRuleLine` reference-data CRUD (filtered/paged, cached, audited) in `Finance.Journal.API`; `PostingRuleSeeder` (feature flag `EnablePostingRuleSeeding`) idempotently seeding `ICountryStrategy.GetDefaultPostingRules()` (SDD-CTRY-001); `IPostingEngine.ApplyAsync` — resolve active rule by key, materialize balanced lines via enum-driven `AmountSource` mapping, defensive early balance check (`POSTING_RULE_UNBALANCED`), then DELEGATE to `IJournalEntryService.CreateDraftAsync`/`PostAsync` (SDD-FIN-002); generic `POST /api/v1/posting/apply`; `finance.posting-rule:read|write` + `finance.posting:apply`.
 - **v1, CHG-FIX-010 (2026-12-30), non-breaking.** A rule line whose amount is `0` is left out of the entry. No endpoint, field or error code changes.
+- **v1, CHG-FEAT-001 (2026-12-30), non-breaking.** Lines are converted at the rate of the document, a leftover cent goes on the net line, and a foreign currency without a rate is refused.
 - **Deferred (future versions / specs):**
   - **Document-triggered posting** — SDD-INV-001 / SDD-PAY-001 add MassTransit consumers that call `IPostingEngine.ApplyAsync` from invoice/payment events. This is additive (new consumers) — the engine surface is unchanged, no version bump.
   - **Percentage / fixed-split lines** — reserved nullable `Percentage`/`FixedAmount` columns on `PostingRuleLine` are inert in v1; activating them is an additive enhancement (new `AmountSource` semantics) — a `CHG-ENH-*`.
@@ -205,6 +212,10 @@ The `DefaultErrorCodeToStatusMap` (SDD-INFRA-009) maps `*_NOT_FOUND`→404, `*_C
 | `Apply_EmitsNoNewEvent_ReliesOnJournalPostedEvent` | [Unit] |
 | `Apply_DoesNotDoubleAudit_EntryAuditOwnedByFin002` | [Unit] |
 | `Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry` | [Unit] |
+| `Apply_ForeignCurrency_ConvertsAtTheDocumentRate_CentOnNetLine` | [Unit] |
+| `Apply_CreditNoteWithGrossLineLast_PutsTheCentOnTheNetLine` | [Unit] |
+| `Apply_ForeignCurrencyWithoutRate_ReturnsExchangeRateRequired_BeforeCreateDraft` | [Unit] |
+| `Validate_ApplyLevDatedIn2026_ReturnsCurrencyNotAllowed` | [Unit] |
 
 `Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry` runs over the real `JournalEntryService`, so that the line check applies. The VAT account does not exist in it, so resolving the skipped line would fail.
 

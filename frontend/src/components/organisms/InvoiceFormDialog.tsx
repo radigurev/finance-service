@@ -19,6 +19,7 @@ import { FormField } from '@/components/molecules';
 import { useNomenclature } from '@/shared/hooks/useNomenclature';
 import { useLayoutStore } from '@/shared/stores/layout';
 import { serifFamily } from '@/shared/theme';
+import { BASE_CURRENCY, fixedRate } from '@/shared/utils/currency';
 import { useInvoiceMutations } from '@/features/invoices/useInvoiceMutations';
 import {
   invoiceFormSchema,
@@ -70,6 +71,7 @@ function createDefaults(documentType: InvoiceDocumentType): InvoiceFormValues {
     documentType,
     counterpartyId: '',
     currencyCode: '',
+    exchangeRate: 1,
     issueDate: today,
     dueDate: today,
     lines: [blankLine()]
@@ -114,6 +116,7 @@ export function InvoiceFormDialog({
     control,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors }
   } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceFormSchema),
@@ -133,6 +136,7 @@ export function InvoiceFormDialog({
             documentType: invoice.documentType,
             counterpartyId: invoice.counterpartyId,
             currencyCode: invoice.currencyCode,
+            exchangeRate: fixedRate(invoice.currencyCode) ?? invoice.exchangeRate,
             issueDate: invoice.issueDate.slice(0, 10),
             dueDate: invoice.dueDate.slice(0, 10),
             lines: invoice.lines.map((line) => ({
@@ -145,6 +149,9 @@ export function InvoiceFormDialog({
         : createDefaults(presetDocumentType)
     );
   }, [open, invoice, presetDocumentType, reset]);
+
+  const watchedCurrency = useWatch({ control, name: 'currencyCode' });
+  const isRateFixed: boolean = fixedRate(watchedCurrency) !== null;
 
   const watchedLines = useWatch({ control, name: 'lines' });
   const preview = useMemo(() => previewTotals(watchedLines ?? []), [watchedLines]);
@@ -160,6 +167,7 @@ export function InvoiceFormDialog({
         request: {
           counterpartyId: values.counterpartyId,
           currencyCode: values.currencyCode,
+          exchangeRate: values.exchangeRate,
           issueDate: new Date(values.issueDate).toISOString(),
           dueDate: new Date(values.dueDate).toISOString(),
           lines,
@@ -176,6 +184,7 @@ export function InvoiceFormDialog({
       documentType: values.documentType,
       counterpartyId: values.counterpartyId,
       currencyCode: values.currencyCode,
+      exchangeRate: values.exchangeRate,
       issueDate: new Date(values.issueDate).toISOString(),
       dueDate: new Date(values.dueDate).toISOString(),
       lines,
@@ -274,7 +283,12 @@ export function InvoiceFormDialog({
                         select
                         value={field.value}
                         error={Boolean(errors.currencyCode)}
-                        onChange={(e) => field.onChange(e.target.value)}
+                        onChange={(e) => {
+                          field.onChange(e.target.value);
+                          setValue('exchangeRate', fixedRate(e.target.value) ?? 0, {
+                            shouldValidate: true
+                          });
+                        }}
                       >
                         {currencies.map((c) => (
                           <MenuItem key={c.code} value={c.code}>
@@ -282,6 +296,29 @@ export function InvoiceFormDialog({
                           </MenuItem>
                         ))}
                       </AppTextField>
+                    </FormField>
+                  )}
+                />
+              </Box>
+
+              <Box sx={{ flex: '0 0 140px' }}>
+                <Controller
+                  name="exchangeRate"
+                  control={control}
+                  render={({ field }) => (
+                    <FormField
+                      label={t('invoices.exchangeRate')}
+                      required
+                      error={fieldError(errors.exchangeRate?.message)}
+                    >
+                      <AppTextField
+                        type="number"
+                        value={field.value}
+                        disabled={isRateFixed}
+                        error={Boolean(errors.exchangeRate)}
+                        onChange={(e) => field.onChange(Number(e.target.value))}
+                        inputProps={{ min: 0, step: '0.000001' }}
+                      />
                     </FormField>
                   )}
                 />
@@ -329,6 +366,12 @@ export function InvoiceFormDialog({
                 />
               </Box>
             </Box>
+
+            {isRateFixed && watchedCurrency !== BASE_CURRENCY ? (
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                {t('common.fixedRateHint')}
+              </Typography>
+            ) : null}
 
             <Box>
               <Typography variant="overline" component="div" sx={{ mb: 1 }}>

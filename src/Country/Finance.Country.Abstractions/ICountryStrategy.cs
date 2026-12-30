@@ -20,7 +20,7 @@ public interface ICountryStrategy
     string CountryCode { get; }
 
     /// <summary>
-    /// The ISO 4217 alphabetic base currency the country books in (e.g. <c>"BGN"</c>). Non-null,
+    /// The ISO 4217 alphabetic base currency the country books in (e.g. <c>"EUR"</c>). Non-null,
     /// non-empty, uppercase, and stable across calls.
     /// </summary>
     string BaseCurrencyCode { get; }
@@ -91,4 +91,20 @@ public interface ICountryStrategy
     /// <param name="sequenceValue">The freshly allocated gapless sequence value (1-based).</param>
     /// <returns>The country-formatted document number (e.g. <c>RCT-2026-000001</c>).</returns>
     string GenerateDocumentNumber(PaymentDocumentType documentType, long sequenceValue);
+
+    /// <summary>Converts an amount to the base currency and rounds it to cents (SDD-CTRY-001 §2.7).</summary>
+    /// <param name="amount">The amount in the currency of the document.</param>
+    /// <param name="currencyCode">The currency of the document.</param>
+    /// <param name="exchangeRate">Base currency for one unit of the document currency; ignored for a fixed rate.</param>
+    decimal ConvertToBase(decimal amount, string currencyCode, decimal exchangeRate);
+
+    /// <summary>Returns the exchange rate that nobody may change, or <c>null</c> when the rate is free (SDD-CTRY-001 §2.7).</summary>
+    /// <param name="currencyCode">The currency of the document.</param>
+    decimal? FixedExchangeRate(string currencyCode);
+
+    /// <summary>Determines whether a document may be entered or changed in the currency (SDD-CTRY-001 §2.7).</summary>
+    /// <param name="currencyCode">The requested currency.</param>
+    /// <param name="documentDate">The requested document date.</param>
+    /// <param name="storedDate">The date of the stored draft, only when that draft already has this currency.</param>
+    bool IsCurrencyAllowed(string currencyCode, DateTimeOffset documentDate, DateTimeOffset? storedDate = null);
 }

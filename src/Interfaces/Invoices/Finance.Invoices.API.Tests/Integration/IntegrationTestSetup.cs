@@ -25,7 +25,7 @@ public sealed class IntegrationTestSetup
         IntegrationEnvironment.Apply(Containers, "FinanceInvoicesDb", "finance_invoices_test");
 
         Environment.SetEnvironmentVariable("Gateway__BaseUrl", "http://localhost:65535");
-        Environment.SetEnvironmentVariable("Country__BaseCurrency", "BGN");
+        Environment.SetEnvironmentVariable("Country__BaseCurrency", "EUR");
     }
 
     /// <summary>Disposes the containers after the last integration test.</summary>

@@ -17,7 +17,11 @@ vi.mock('@/features/invoices/api');
 vi.mock('@/shared/hooks/useNomenclature', () => ({
   useNomenclature: () => ({
     countries: [],
-    currencies: [{ code: 'BGN', name: 'Bulgarian Lev' }],
+    currencies: [
+      { code: 'EUR', name: 'Euro' },
+      { code: 'BGN', name: 'Bulgarian Lev' },
+      { code: 'USD', name: 'US Dollar' }
+    ],
     isLoading: false,
     getStates: vi.fn(),
     getCities: vi.fn()
@@ -36,8 +40,9 @@ function posted(over: Partial<InvoiceDto> = {}): InvoiceDto {
     direction: InvoiceDirection.AR,
     status: InvoiceStatus.Posted,
     counterpartyId: 'cp-1',
-    currencyCode: 'BGN',
-    baseCurrencyCode: 'BGN',
+    currencyCode: 'EUR',
+    baseCurrencyCode: 'EUR',
+    exchangeRate: 1,
     issueDate: '2026-06-01T00:00:00+00:00',
     dueDate: '2026-06-15T00:00:00+00:00',
     netTotal: 100,
@@ -52,6 +57,17 @@ function posted(over: Partial<InvoiceDto> = {}): InvoiceDto {
     rowVersion: 'AAAA',
     ...over
   };
+}
+
+/** Picks a currency in the open invoice form; the currency is the last select. */
+async function pickCurrency(
+  user: ReturnType<typeof renderWithProviders>['user'],
+  dialog: HTMLElement,
+  code: string
+) {
+  const comboboxes = within(dialog).getAllByRole('combobox');
+  await user.click(comboboxes[comboboxes.length - 1]);
+  await user.click(await screen.findByRole('option', { name: code }));
 }
 
 describe('InvoiceFormDialog (SDD-UI-FIN-001 §2.4, §2.5)', () => {
@@ -118,13 +134,8 @@ describe('InvoiceFormDialog (SDD-UI-FIN-001 §2.4, §2.5)', () => {
     const dialog = await screen.findByRole('dialog');
     // Fill the required counterparty + currency + a valid line so the create submits.
     await user.type(within(dialog).getByPlaceholderText('Counterparty id'), 'cp-9');
-    // The currency MUI select renders as a combobox; open it and pick BGN.
-    const comboboxes = within(dialog).getAllByRole('combobox');
-    await user.click(comboboxes[comboboxes.length - 1]);
-    await user.click(await screen.findByRole('option', { name: 'BGN' }));
-    // The first text input is the line description (the only required free-text line field).
-    const description = within(dialog).getAllByRole('textbox')[1];
-    await user.type(description, 'Refund widget');
+    await pickCurrency(user, dialog, 'EUR');
+    await user.type(within(dialog).getByLabelText(/^Description/), 'Refund widget');
 
     // Submit; the note must carry correctsInvoiceId = the original id and the preset type.
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -133,6 +144,54 @@ describe('InvoiceFormDialog (SDD-UI-FIN-001 §2.4, §2.5)', () => {
     const request = createInvoiceMock.mock.calls[0][0];
     expect(request.correctsInvoiceId).toBe('orig-1111');
     expect(request.documentType).toBe(InvoiceDocumentType.CreditNote);
+  });
+
+  it('InvoiceForm_ForeignCurrency_NeedsARate_AndSendsIt', async () => {
+    createInvoiceMock.mockResolvedValue(posted());
+    const { user } = renderWithProviders(
+      <InvoiceFormDialog open invoice={null} onClose={vi.fn()} onSaved={vi.fn()} />
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByPlaceholderText('Counterparty id'), 'cp-9');
+    await pickCurrency(user, dialog, 'USD');
+    await user.type(within(dialog).getByLabelText(/^Description/), 'Widget');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      await within(dialog).findByText('The rate must be greater than zero.')
+    ).toBeInTheDocument();
+    expect(createInvoiceMock).not.toHaveBeenCalled();
+
+    const rate = within(dialog).getByLabelText(/^Rate/);
+    await user.clear(rate);
+    await user.type(rate, '0.923456');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(createInvoiceMock).toHaveBeenCalled());
+    expect(createInvoiceMock.mock.calls[0][0]).toMatchObject({
+      currencyCode: 'USD',
+      exchangeRate: 0.923456
+    });
+  });
+
+  it('InvoiceForm_EuroAndLev_FixTheRate', async () => {
+    const { user } = renderWithProviders(
+      <InvoiceFormDialog open invoice={null} onClose={vi.fn()} onSaved={vi.fn()} />
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    const rate = within(dialog).getByLabelText(/^Rate/);
+
+    await pickCurrency(user, dialog, 'BGN');
+    expect(rate).toHaveValue('0.511292');
+    expect(rate).toBeDisabled();
+    expect(within(dialog).getByText(/1 EUR = 1\.95583 BGN/)).toBeInTheDocument();
+
+    await pickCurrency(user, dialog, 'EUR');
+    expect(rate).toHaveValue('1');
+    expect(rate).toBeDisabled();
+    expect(within(dialog).queryByText(/1 EUR = 1\.95583 BGN/)).not.toBeInTheDocument();
   });
 
   it('InvoiceEdit_StaleRowVersion_ShowsConcurrentModificationToast', async () => {

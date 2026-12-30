@@ -130,6 +130,7 @@ public sealed class InvoiceConfirmedEventConsumer : IConsumer<InvoiceConfirmedEv
             [PostingAmountSource.Gross] = message.GrossTotal
         },
         CurrencyCode = message.CurrencyCode,
+        ExchangeRate = message.BookingExchangeRate,
         EntryDate = message.IssueDate,
         Description = $"Invoice {message.DocumentNumber}",
         PostImmediately = true,

@@ -9,8 +9,8 @@ namespace Finance.Payments.API.Tests.Unit.Services;
 
 /// <summary>
 /// Unit tests for <see cref="PaymentAmountCalculator"/> (SDD-PAY-001 §2.8, §6.3): the base amount is the
-/// country-rounded <c>Amount × ExchangeRate</c>, the rounding mode is DELEGATED to
-/// <c>ICountryStrategy.ApplyTaxRounding</c> rather than inlined, and every step is <c>decimal</c> — a
+/// converted amount, the conversion is DELEGATED to
+/// <c>ICountryStrategy.ConvertToBase</c> rather than inlined, and every step is <c>decimal</c> — a
 /// <c>double</c>/<c>float</c> code path would produce a different cent.
 /// </summary>
 [TestFixture]
@@ -36,7 +36,7 @@ public sealed class PaymentAmountCalculatorTests
         decimal exchangeRate = 1.955830m;
 
         // Act
-        decimal baseAmount = _sut.ComputeBaseAmount(amount, exchangeRate);
+        decimal baseAmount = _sut.ComputeBaseAmount(amount, "EUR", exchangeRate);
 
         // Assert
         Assert.Multiple(() =>
@@ -65,7 +65,7 @@ public sealed class PaymentAmountCalculatorTests
         ];
 
         // Act
-        decimal baseAmount = _sut.ComputeBaseAmount(100.00m, 1.234567m);
+        decimal baseAmount = _sut.ComputeBaseAmount(100.00m, "USD", 1.234567m);
 
         // Assert
         Assert.Multiple(() =>
@@ -75,7 +75,7 @@ public sealed class PaymentAmountCalculatorTests
             Assert.That(compute.ReturnType, Is.EqualTo(typeof(decimal)));
             Assert.That(
                 compute.GetParameters().Select(parameter => parameter.ParameterType),
-                Is.All.EqualTo(typeof(decimal)));
+                Is.EqualTo(new[] { typeof(decimal), typeof(string), typeof(decimal) }));
             Assert.That(
                 monetaryTypes,
                 Is.Empty,

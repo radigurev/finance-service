@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 14 — shipped + 15 green `[Unit]` tests + validated. The lean `ICountryStrategy` seam + a single `BulgariaStrategy` binding. v1 exposed ONLY what SDD-FIN-006 needed: country identity (`CountryCode`, `BaseCurrencyCode`) + `GetDefaultPostingRules()`. The interface is GROWN per spec, never speculatively widened — Batch 16 (SDD-INV-001 / SDD-INT-WH-001) added FOUR shipped members (`ApplyTaxRounding`, `IsValidTaxRate`, `GenerateDocumentNumber`, `StandardTaxRate`), implemented in `BulgariaStrategy`, taking the interface to SEVEN members; **Batch 17 (SDD-PAY-001) added an EIGHTH** — the additive payment-typed overload `GenerateDocumentNumber(PaymentDocumentType, long)` (`ICountryStrategy.cs:93`) — and grew `BulgariaStrategy.GetDefaultPostingRules()` from three templates to **SEVEN** by adding `CREDIT_NOTE`, `DEBIT_NOTE`, `PAYMENT_CUSTOMER_RECEIPT`, and `PAYMENT_SUPPLIER_PAYMENT` (`BulgariaStrategy.cs:101-110`). The whole `Finance.Country.BG.Tests` suite is **38** green `[Unit]` test cases across two fixtures (see §5 growth log, §6.4). The remaining country responsibilities the plan lists — statement layouts, regulatory exports, CoA seed, exchange-rate provider, counterparty validation — stay DEFERRED to their owning specs. No country factory/resolver/registry: a single static `AddSingleton<ICountryStrategy, BulgariaStrategy>()` binding per consuming service (FINANCE-MICROSERVICES-PLAN §1.3 writes `AddScoped`; shipped as `AddSingleton` — §7). Multi-tenant country resolution is DEFERRED to a future `CHG-FEAT-*`.)
 > Owner: Finance
-> Last updated: 2026-08-05
+> Last updated: 2026-12-30
 > Category: Domain
 > Projects: `Finance.Country.Abstractions` (the `ICountryStrategy` contract + posting-rule template DTOs) and `Finance.Country.BG` (`BulgariaStrategy`) — shared libraries (FINANCE-MICROSERVICES-PLAN §2.1). Consumed first by `Finance.Journal.API` (port **6004**); since Batch 16/17 also bound in `Finance.Invoices.API` (`Program.cs:105`) and `Finance.Payments.API` (port **6006**, `Program.cs:109`) — one `AddSingleton` binding each, no factory. Tests: `Finance.Country.BG.Tests`.
 > Related: SDD-FIN-006 (Posting Engine + Posting Rules — the FIRST v1 consumer; `GetDefaultPostingRules()` exists for FIN-006's `PostingRuleSeeder`), SDD-ACCT-001 (Chart of Accounts — posting-rule line account selectors reference account codes; the BG defaults use НСС account codes; the CoA seed itself is DEFERRED here), SDD-FIN-001 (Double-Entry Engine — a returned template MUST be balanceable so the entry it derives satisfies the balance invariant), SDD-FIN-005 (Multi-Currency Engine — owns the deferred exchange-rate-provider member; `BaseCurrencyCode` here is the single base-currency datum FIN-006 needs), SDD-INFRA-003 (Sequence Generation — owns `NextValueAsync`, the gapless counter every `GenerateDocumentNumber` overload formats; §2.1 there is the authoritative format table), SDD-INV-001 (Invoice Lifecycle — the Batch-16 consumer that grew the tax + invoice-typed document-number members, and the owner of the `CREDIT_NOTE`/`DEBIT_NOTE` templates seeded in Batch 17), SDD-PAY-001 (Payment Recording & Lifecycle — the Batch-17 consumer; its §2.13 specifies the four newly seeded posting-rule templates line-by-line with their sides, and §2.4 specifies the payment-typed document-number overload), SDD-PAY-002 (Payment Allocation & Settlement — consumes the same shipped templates through the payment posting handshake), SDD-INT-NAP-001 (НАП export — owns the deferred regulatory-export members), SDD-CTRY-BG-001 (Bulgaria Strategy — the FULLER BG strategy: tax system, rounding, CoA seed JSON, statement layouts, counterparty validation; this spec is only the minimal seam those grow onto), SDD-RPT-001/-002/-003 (Reporting — own the deferred statement-layout members)
@@ -23,9 +23,9 @@ This spec defines the **minimal v1** of that seam — deliberately lean. The fir
 **ISA-95 classification.** `ICountryStrategy` is an ISA-95 **Level 4 (Business Planning & Logistics)** reference / master-data provider (ISA-95 / IEC 62264 Part 1, §5 — Business Planning & Logistics). It supplies Level-4 master data (base currency, default posting-rule templates) that configure the Level-4 bookkeeping engine. It performs no state change, so it requires **no immutable domain event** (the event obligation in SDD-INFRA-006 applies to state-changing operations — none occur here). No Level-3 (MES) production activity is modelled.
 
 **Scope — covered (v1):**
-- The `ICountryStrategy` interface with exactly three members: `CountryCode`, `BaseCurrencyCode`, `GetDefaultPostingRules()`. (Per-spec growth has since taken it to EIGHT — §2.1, §5.)
+- The `ICountryStrategy` interface with exactly three members: `CountryCode`, `BaseCurrencyCode`, `GetDefaultPostingRules()`. (Per-spec growth has since taken it to ELEVEN — §2.1, §5.)
 - The posting-rule template contract DTOs returned by `GetDefaultPostingRules()` — `PostingRuleTemplate` + `PostingRuleLineTemplate` (+ the `PostingDebitOrCredit` / `PostingAmountSource` enums they reference) — defined in `Finance.Country.Abstractions` so both the strategy (producer) and SDD-FIN-006's seeder (consumer) share one shape.
-- `BulgariaStrategy` in `Finance.Country.BG`: `CountryCode = "BG"`, `BaseCurrencyCode = "BGN"`, and a small handful of НСС-flavoured default posting-rule templates (sample/seed data — see §2.4).
+- `BulgariaStrategy` in `Finance.Country.BG`: `CountryCode = "BG"`, `BaseCurrencyCode = "EUR"`, and a small handful of НСС-flavoured default posting-rule templates (sample/seed data — see §2.4).
 - Registration as a single `AddScoped<ICountryStrategy, BulgariaStrategy>()` in the consuming service (SDD-FIN-006's `Finance.Journal.API`).
 
 **Scope — excluded (DEFERRED — grow the interface per the owning spec):**
@@ -34,7 +34,7 @@ This spec defines the **minimal v1** of that seam — deliberately lean. The fir
 - **Chart-of-accounts seed** (the initial НСС account list) — DEFERRED to SDD-CTRY-BG-001 + SDD-ACCT-001 (SDD-ACCT-001 §1 already records CoA seeding from `ICountryStrategy` as "Phase 2"). The posting-rule templates here *reference* account codes by string; they do NOT seed the accounts themselves.
 - **Statement layouts** (Balance Sheet / Income Statement / VAT-journal structure) — DEFERRED to SDD-RPT-001/-002/-003.
 - **Regulatory exports** (НАП export definitions + exporters) — DEFERRED to SDD-INT-NAP-001.
-- **Exchange-rate provider** (the BNB rate source) — DEFERRED to SDD-FIN-005 / SDD-INT-BNB-001. `BaseCurrencyCode` is the only currency datum v1 exposes.
+- **Exchange-rate provider** (the BNB rate source) — DEFERRED to SDD-FIN-005 / SDD-INT-BNB-001. `BaseCurrencyCode` is the only currency datum v1 exposes. The fixed rate of BGN is in §2.7; a rate source stays deferred.
 - **Counterparty / legal-metadata validation** (EIK/VAT-number format, legal entity rules) — DEFERRED to SDD-CTRY-BG-001.
 - **Multi-tenant country resolution** (a factory/resolver choosing a strategy per request) — DEFERRED to a future `CHG-FEAT-*` (FINANCE-MICROSERVICES-PLAN §1.3). v1 is single-tenant single-binding.
 
@@ -45,10 +45,10 @@ This spec defines the **minimal v1** of that seam — deliberately lean. The fir
 ### 2.1 The interface (MUST)
 - `ICountryStrategy` MUST live in `Finance.Country.Abstractions` and MUST declare EXACTLY these three members in v1:
   - `string CountryCode { get; }` — the ISO 3166-1 alpha-2 country code this strategy serves (e.g. `"BG"`). Used for tagging seeded reference data (posting rules carry the `CountryCode`, matching SDD-ACCT-001's account `CountryCode`).
-  - `string BaseCurrencyCode { get; }` — the ISO 4217 alphabetic base currency the country books in (e.g. `"BGN"`). This is the single base-currency datum the engine needs; the full multi-currency / rate-provider surface is SDD-FIN-005.
+  - `string BaseCurrencyCode { get; }` — the ISO 4217 alphabetic base currency the country books in (e.g. `"EUR"`). This is the single base-currency datum the engine needs; the full multi-currency / rate-provider surface is SDD-FIN-005.
   - `IReadOnlyList<PostingRuleTemplate> GetDefaultPostingRules()` — the country's default posting-rule templates, returned as a read-only list for SDD-FIN-006's seeder to upsert into the rule store.
 - The interface MUST NOT declare any other member in v1. Each deferred responsibility (§1) is added ONLY by the spec that owns it, with that spec recording the interface growth in its Versioning Notes. This is an explicit Interface-Segregation decision, not an oversight. (Growth has since occurred per this rule, twice: Batch 16 / SDD-INV-001 added the tax + document-number members — `ApplyTaxRounding`, `IsValidTaxRate`, `GenerateDocumentNumber(InvoiceDocumentType, long)`, `StandardTaxRate` — and Batch 17 / SDD-PAY-001 added the payment-typed `GenerateDocumentNumber(PaymentDocumentType, long)` overload. See the §5 growth log.)
-- **Shipped member list (eight, `ICountryStrategy.cs`).** The interface as it stands after Batch 17 is: `CountryCode` (`:20`), `BaseCurrencyCode` (`:26`), `GetDefaultPostingRules()` (`:35`), `StandardTaxRate` (`:44`), `ApplyTaxRounding(decimal)` (`:55`), `IsValidTaxRate(decimal)` (`:65`), `GenerateDocumentNumber(InvoiceDocumentType, long)` (`:77`), and `GenerateDocumentNumber(PaymentDocumentType, long)` (`:93`). The two `GenerateDocumentNumber` members are an OVERLOAD PAIR keyed by document-type enum, not one generic member — growth here was purely additive, so no existing consumer or implementation signature changed (§5).
+- **Shipped member list (eleven, `ICountryStrategy.cs`).** The interface as it stands after CHG-FEAT-001 is: `CountryCode` (`:20`), `BaseCurrencyCode` (`:26`), `GetDefaultPostingRules()` (`:35`), `StandardTaxRate` (`:44`), `ApplyTaxRounding(decimal)` (`:55`), `IsValidTaxRate(decimal)` (`:65`), `GenerateDocumentNumber(InvoiceDocumentType, long)` (`:77`), `GenerateDocumentNumber(PaymentDocumentType, long)` (`:93`), and the three members of §2.7: `ConvertToBase(decimal, string, decimal)`, `FixedExchangeRate(string)`, and `IsCurrencyAllowed(string, DateTimeOffset, DateTimeOffset?)`. The two `GenerateDocumentNumber` members are an OVERLOAD PAIR keyed by document-type enum, not one generic member — growth here was purely additive, so no existing consumer or implementation signature changed (§5).
 - `CountryCode` and `BaseCurrencyCode` MUST be non-null, non-empty, and uppercase. They MUST be stable across calls (the same instance always returns the same values).
 
 ### 2.2 The posting-rule template contract (MUST)
@@ -65,7 +65,7 @@ This spec defines the **minimal v1** of that seam — deliberately lean. The fir
 - The returned templates are **seed data**, not the live rule store. SDD-FIN-006 owns the persisted, editable `posting_rules`; this method is only the initial source the seeder reads (mirroring how `ICurrencySeeder` reads a bundled ISO 4217 list — SDD-NOM-001 §2.5).
 
 ### 2.4 `BulgariaStrategy` (MUST)
-- `BulgariaStrategy` MUST live in `Finance.Country.BG`, implement `ICountryStrategy`, and return `CountryCode = "BG"`, `BaseCurrencyCode = "BGN"`.
+- `BulgariaStrategy` MUST live in `Finance.Country.BG`, implement `ICountryStrategy`, and return `CountryCode = "BG"`, `BaseCurrencyCode = "EUR"`.
 - `GetDefaultPostingRules()` MUST return a SMALL, illustrative set of НСС-flavoured templates — a handful, not an exhaustive accounting manual. The v1 set SHOULD be approximately:
   - `SALE_INVOICE` — Debit `411` (Клиенти / customers, `Gross`), Credit `701`/`702` (Приходи от продажби / sales revenue, `Net`), Credit `4532` (ДДС за начисляване / output VAT, `Tax`).
   - `PURCHASE_INVOICE` — Debit `601`/`304` (разходи / стоки — expense/goods, `Net`), Debit `4531` (ДДС за приспадане / input VAT, `Tax`), Credit `401` (Доставчици / suppliers, `Gross`).
@@ -97,6 +97,11 @@ This spec defines the **minimal v1** of that seam — deliberately lean. The fir
 - **Structurally unbalanceable template.** A template with no `Debit` line OR no `Credit` line MUST be treated as a defect; a `[Unit]` test MUST assert every `BulgariaStrategy` template has at least one debit and one credit line. (The per-context numeric balance is SDD-FIN-006's concern.)
 - **Country-code consistency.** Every template's `CountryCode` MUST equal the strategy's `CountryCode`; a `[Unit]` test MUST assert this for `BulgariaStrategy`.
 
+### 2.7 Conversion to the base currency and the rule for BGN (MUST — CHG-FEAT-001)
+- `decimal ConvertToBase(decimal amount, string currencyCode, decimal exchangeRate)` MUST return the amount in the base currency, rounded with `ApplyTaxRounding`. BG: an amount in EUR stays as it is, an amount in BGN is divided by `1.95583` whatever rate is passed, any other amount is multiplied by the rate. Services MUST convert through this member and MUST NOT multiply by a rate themselves.
+- `decimal? FixedExchangeRate(string currencyCode)` MUST return the rate that nobody may change, or `null`. BG: `0.511292` for BGN, `null` for every other currency, EUR included. The value is only stored and shown, because multiplying by it can be a cent off.
+- `bool IsCurrencyAllowed(string currencyCode, DateTimeOffset documentDate, DateTimeOffset? storedDate = null)` MUST tell whether a document may be entered or changed in this currency. BG: BGN is allowed only when `documentDate` is before 1 January 2026, or when `storedDate` is on or after that day. `storedDate` is the date of the stored draft and is passed only when that draft already has this currency.
+
 ## 3. Validation Rules
 
 ### 3.1 Field-level (contract invariants, asserted by tests — not request validation)
@@ -106,7 +111,7 @@ This spec defines the **minimal v1** of that seam — deliberately lean. The fir
 | Member | Rule | Asserted by |
 |---|---|---|
 | `CountryCode` | Non-null, non-empty, uppercase, stable | `BulgariaStrategy_CountryCode_IsBG` |
-| `BaseCurrencyCode` | Non-null, non-empty, uppercase ISO 4217 | `BulgariaStrategy_BaseCurrencyCode_IsBGN` |
+| `BaseCurrencyCode` | Non-null, non-empty, uppercase ISO 4217 | `BulgariaStrategy_BaseCurrencyCode_IsEUR` |
 | `GetDefaultPostingRules()` | Non-null read-only list, deterministic | `BulgariaStrategy_GetDefaultPostingRules_IsDeterministic` |
 | `PostingRuleTemplate.RuleKey` | Unique within the returned list | `BulgariaStrategy_DefaultRules_HaveUniqueRuleKeys` |
 | `PostingRuleTemplate.CountryCode` | Equals the strategy's `CountryCode` | `BulgariaStrategy_DefaultRules_AllTaggedBG` |
@@ -152,6 +157,7 @@ The errors that *relate* to country data — `POSTING_RULE_UNBALANCED`, `DUPLICA
     - `BulgariaStrategy.GetDefaultPostingRules()` (`BulgariaStrategy.cs:101-110`) grew from three templates to SEVEN: `PAYMENT_CUSTOMER_RECEIPT` and `PAYMENT_SUPPLIER_PAYMENT` for the payment posting handshake, plus `CREDIT_NOTE` and `DEBIT_NOTE` — the note-posting debt SDD-INV-001 §7 left open in Batch 16 — repaired in the same method change. Sides and selectors as recorded in §2.4; **SDD-PAY-001 §2.13 is the owning specification** for all four.
     - **Breaking-change boundary for the seed set.** ADDING a `RuleKey` is non-breaking: `PostingRuleSeeder` loads the existing keys and inserts only the absent ones (`PostingRuleSeeder.cs:82-98`), so a new key stays inert until the gated seed next runs. CHANGING a shipped template's sides, selectors, or amount sources IS breaking, precisely because that same skip means an already-seeded key is never rewritten — a correction needs a coordinated re-seed / rule-edit plan, not just a code edit (SDD-PAY-001 §2.13).
     - Evidence: 11 new green `[Unit]` test cases in `Finance.Country.BG.Tests/BulgariaStrategyPostingRuleTemplateTests.cs` (six template tests — five of them side-asserting — plus five payment-numbering cases), taking the `Finance.Country.BG.Tests` suite to **38** green `[Unit]` test cases across two fixtures (§6.4). `Finance.Payments.API` became the third consumer of the binding (§2.5). **Deferred:** no `[Integration]` test exercises a seeded BG template end-to-end through `PostingRuleSeeder` — that coverage belongs to SDD-FIN-006 / the deferred Payments integration suite (SDD-PAY-001 §6.7), and no test pins the `ArgumentOutOfRangeException` guards (§2.4).
+  - **CHG-FEAT-001 (2026-12-30) — GROWN (shipped).** The base currency of `BulgariaStrategy` is `EUR` instead of `BGN`, and the interface has three more members: `ConvertToBase`, `FixedExchangeRate` and `IsCurrencyAllowed` (§2.7).
   - Anticipated further growth:
     - **CoA seed** (`GetDefaultChartOfAccounts()`) — SDD-CTRY-BG-001 / SDD-ACCT-001 Phase 2.
     - **Statement layouts** — SDD-RPT-001/-002/-003.
@@ -170,7 +176,7 @@ The errors that *relate* to country data — `POSTING_RULE_UNBALANCED`, `DUPLICA
 | Test name | Kind |
 |---|---|
 | `BulgariaStrategy_CountryCode_IsBG` | [Unit] |
-| `BulgariaStrategy_BaseCurrencyCode_IsBGN` | [Unit] |
+| `BulgariaStrategy_BaseCurrencyCode_IsEUR` | [Unit] |
 | `BulgariaStrategy_IdentityValues_AreUppercaseAndStable` | [Unit] |
 
 ### 6.2 Default posting-rule templates (Unit)
@@ -214,6 +220,9 @@ The errors that *relate* to country data — `POSTING_RULE_UNBALANCED`, `DUPLICA
 | `BulgariaStrategy_DebitNoteRule_RepeatsEverySaleInvoiceLine_SelectorSideAndAmountSource` | [Unit] |
 | `BulgariaStrategy_GeneratesPaymentDocumentNumber_WithCountryPrefixAndPaddedCounter` | [Unit] — `RCT` / `PAY` |
 | `BulgariaStrategy_GeneratesPaymentDocumentNumber_PadsCounterToSixDigits` | [Unit] — `1` / `999999` / `1000000` |
+| `BulgariaStrategy_ConvertToBase_ConvertsByCurrency` | [Unit] — BGN divided, EUR unchanged, USD multiplied (§2.7) |
+| `BulgariaStrategy_FixedExchangeRate_OnlyForLev` | [Unit] |
+| `BulgariaStrategy_IsCurrencyAllowed_LimitsLevToDatesBefore2026` | [Unit] |
 
 **Known gaps (tester follow-up — recorded, NOT claimed as covered):**
 - No test pins the `ArgumentOutOfRangeException` thrown by either `PrefixFor` overload for an out-of-range document-type enum (§2.4). Unreachable from the shipped payment path, but unasserted.
@@ -224,7 +233,7 @@ The errors that *relate* to country data — `POSTING_RULE_UNBALANCED`, `DUPLICA
 ## 7. Resolved Decisions & Open Items
 
 ### Resolved
-- **Lean three-member interface.** `ICountryStrategy` v1 = `CountryCode`, `BaseCurrencyCode`, `GetDefaultPostingRules()` — only what SDD-FIN-006 needs. Every other country responsibility is DEFERRED to its owning spec; the interface grows per spec (§5). This is a deliberate Interface-Segregation / anti-overengineering decision. **Holding as designed:** two batches of growth have added five members (Batch 16: four; Batch 17: one) — each demanded by a shipped consumer, none speculative — so the interface stands at eight members (§2.1) and no deferred responsibility was pulled forward.
+- **Lean three-member interface.** `ICountryStrategy` v1 = `CountryCode`, `BaseCurrencyCode`, `GetDefaultPostingRules()` — only what SDD-FIN-006 needs. Every other country responsibility is DEFERRED to its owning spec; the interface grows per spec (§5). This is a deliberate Interface-Segregation / anti-overengineering decision. **Holding as designed:** three rounds of growth have added eight members (Batch 16: four; Batch 17: one; CHG-FEAT-001: three) — each demanded by a shipped consumer, none speculative — so the interface stands at eleven members (§2.1) and no deferred responsibility was pulled forward.
 - **No factory.** A single `AddScoped<ICountryStrategy, BulgariaStrategy>()` binding per consuming service — shipped as `AddSingleton`, see the Open item below; no factory/resolver/registry in v1 (FINANCE-MICROSERVICES-PLAN §1.3). Multi-tenant resolution is a deferred CHG.
 - **Strategy pattern, plain DI.** One implementation (`BulgariaStrategy`), stateless, injected by interface. No reflection/plugin discovery.
 - **Two projects.** `Finance.Country.Abstractions` (interface + template DTOs + enums — the shared contract) and `Finance.Country.BG` (`BulgariaStrategy`). The template DTOs live in Abstractions so producer and consumer (SDD-FIN-006) share one shape (DRY).

@@ -43,6 +43,7 @@ function invoice(over: Partial<InvoiceDto> = {}): InvoiceDto {
     counterpartyId: '22222222-2222-2222-2222-222222222222',
     currencyCode: 'BGN',
     baseCurrencyCode: 'BGN',
+    exchangeRate: 1,
     issueDate: '2026-06-01T00:00:00+00:00',
     dueDate: '2026-06-15T00:00:00+00:00',
     netTotal: 100,

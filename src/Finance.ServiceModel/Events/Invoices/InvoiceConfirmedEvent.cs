@@ -69,7 +69,7 @@ public sealed record InvoiceConfirmedEvent : IFinanceEvent
     public DateTimeOffset? DueDate { get; init; }
 
     /// <summary>
-    /// The exchange rate the invoice FROZE at creation (SDD-INV-001 §2.14 <c>Invoice.ExchangeRate</c>),
+    /// The exchange rate the invoice FROZE at confirm (SDD-INV-001 §2.14 <c>Invoice.ExchangeRate</c>),
     /// mirrored onto the SDD-PAY-002 <c>InvoiceOpenItem.BookingExchangeRate</c> so the realized-FX difference
     /// (SDD-PAY-002 §2.9) and SDD-PAY-003's base outstanding are computed from the rate the document actually
     /// booked at. POPULATED by the SDD-INV-001 settlement amendment from that frozen column — never a

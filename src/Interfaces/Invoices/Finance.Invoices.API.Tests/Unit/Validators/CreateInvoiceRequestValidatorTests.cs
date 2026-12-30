@@ -1,4 +1,6 @@
+using System.Globalization;
 using Finance.Common.ErrorCodes;
+using Finance.Country.BG;
 using Finance.Invoices.API.Tests.Builders;
 using Finance.Invoices.API.Tests.Fixtures;
 using Finance.Invoices.API.Validators;
@@ -103,6 +105,47 @@ public sealed class CreateInvoiceRequestValidatorTests
         Assert.That(
             result.Errors.Select(error => error.ErrorCode),
             Has.Member(InvoiceErrorCodes.INVALID_INVOICE_DUE_DATE));
+    }
+
+    [TestCase("USD", "2026-06-01", true)]
+    [TestCase("EUR", "2026-06-01", false)]
+    [TestCase("BGN", "2025-12-31", false)]
+    public void Validate_RateRequired_OnlyForForeignCurrency(string currencyCode, string issueDate, bool expected)
+    {
+        // Arrange
+        CreateInvoiceRequestValidator validator = new(new BulgariaStrategy());
+        CreateInvoiceRequest request = CreateInvoiceRequestBuilder.Create()
+            .WithCurrencyCode(currencyCode)
+            .WithIssueDate(DateTimeOffset.Parse($"{issueDate}T00:00:00Z", CultureInfo.InvariantCulture))
+            .WithExchangeRate(null)
+            .Build();
+
+        // Act
+        ValidationResult result = validator.Validate(request);
+
+        // Assert
+        Assert.That(
+            result.Errors.Any(error => error.ErrorCode == CommonErrorCodes.EXCHANGE_RATE_REQUIRED),
+            Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Validate_LevDatedIn2026_ReturnsCurrencyNotAllowed()
+    {
+        // Arrange
+        CreateInvoiceRequestValidator validator = new(new BulgariaStrategy());
+        CreateInvoiceRequest request = CreateInvoiceRequestBuilder.Create()
+            .WithCurrencyCode("BGN")
+            .WithIssueDate(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero))
+            .Build();
+
+        // Act
+        ValidationResult result = validator.Validate(request);
+
+        // Assert
+        Assert.That(
+            result.Errors.Select(error => error.ErrorCode),
+            Has.Member(CommonErrorCodes.CURRENCY_NOT_ALLOWED));
     }
 
     /// <summary>A valid request passes all shape rules (§3.1, §6.3).</summary>

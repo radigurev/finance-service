@@ -16,7 +16,10 @@ vi.mock('@/features/accounts/api');
 vi.mock('@/shared/hooks/useNomenclature', () => ({
   useNomenclature: () => ({
     countries: [],
-    currencies: [{ code: 'BGN', name: 'Bulgarian Lev' }],
+    currencies: [
+      { code: 'EUR', name: 'Euro' },
+      { code: 'BGN', name: 'Bulgarian Lev' }
+    ],
     isLoading: false,
     getStates: vi.fn(),
     getCities: vi.fn()
@@ -32,7 +35,7 @@ function line(over: Partial<JournalEntryLineDto>): JournalEntryLineDto {
     accountId: 5,
     debitAmount: 0,
     creditAmount: 0,
-    currencyCode: 'BGN',
+    currencyCode: 'EUR',
     exchangeRate: 1,
     baseDebitAmount: 0,
     baseCreditAmount: 0,
@@ -48,7 +51,7 @@ const draft: JournalEntryDto = {
   entryNumber: null,
   entryDate: '2026-07-01T00:00:00+00:00',
   description: 'Bank fee',
-  baseCurrencyCode: 'BGN',
+  baseCurrencyCode: 'EUR',
   status: JournalEntryStatus.Draft,
   reversesEntryId: null,
   createdAt: '2026-07-01T00:00:00+00:00',
@@ -102,5 +105,31 @@ describe('JournalEntryFormDialog (SDD-UI-001 §2.13)', () => {
     const { lines } = updateJournalEntryMock.mock.calls[0][1];
     expect(lines[0]).toMatchObject({ debitAmount: 33.4, baseDebitAmount: 33.4 });
     expect(lines[1]).toMatchObject({ creditAmount: 33.4, baseCreditAmount: 33.4 });
+  });
+
+  it('JournalForm_ConvertedLevDraft_StaysBalanced', async () => {
+    const lev = { currencyCode: 'BGN', exchangeRate: 0.511292 };
+    const levDraft: JournalEntryDto = {
+      ...draft,
+      lines: [
+        line({ ...lev, id: 1, lineNumber: 1, debitAmount: 12, baseDebitAmount: 6.14 }),
+        line({ ...lev, id: 2, lineNumber: 2, creditAmount: 10, baseCreditAmount: 5.12 }),
+        line({ ...lev, id: 3, lineNumber: 3, creditAmount: 2, baseCreditAmount: 1.02 })
+      ]
+    };
+    updateJournalEntryMock.mockResolvedValue(levDraft);
+    const { user } = renderWithProviders(
+      <JournalEntryFormDialog open entry={levDraft} onClose={vi.fn()} onSaved={vi.fn()} />
+    );
+
+    const save = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' });
+    expect(save).toBeEnabled();
+    await user.click(save);
+
+    await waitFor(() => expect(updateJournalEntryMock).toHaveBeenCalled());
+    const { lines } = updateJournalEntryMock.mock.calls[0][1];
+    expect(lines[0]).toMatchObject({ exchangeRate: 0.511292, baseDebitAmount: 6.14 });
+    expect(lines[1].baseCreditAmount).toBe(5.12);
+    expect(lines[2].baseCreditAmount).toBe(1.02);
   });
 });

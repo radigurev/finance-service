@@ -40,7 +40,8 @@ public sealed class AllocationAmountCalculator
 
         return new AllocationAmounts
         {
-            BaseAllocatedAmount = _countryStrategy.ApplyTaxRounding(allocatedAmount * payment.ExchangeRate),
+            BaseAllocatedAmount = _countryStrategy.ConvertToBase(
+                allocatedAmount, payment.CurrencyCode, payment.ExchangeRate),
             RealizedFxDifference = _countryStrategy.ApplyTaxRounding(allocatedAmount * rateDifference)
         };
     }

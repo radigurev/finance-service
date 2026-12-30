@@ -159,7 +159,7 @@ public sealed class PostingEngineTests
                 [PostingAmountSource.Tax] = 20.00m,
                 [PostingAmountSource.Gross] = 120.00m
             },
-            CurrencyCode = "BGN",
+            CurrencyCode = PostingEngineTestHarness.BaseCurrencyCode,
             EntryDate = EntryDate
         };
 
@@ -206,7 +206,7 @@ public sealed class PostingEngineTests
                 [PostingAmountSource.Net] = 100.00m,
                 [PostingAmountSource.Gross] = 120.00m
             },
-            CurrencyCode = "BGN",
+            CurrencyCode = PostingEngineTestHarness.BaseCurrencyCode,
             EntryDate = EntryDate
         };
 
@@ -304,7 +304,7 @@ public sealed class PostingEngineTests
         {
             RuleKey = "BAD_ACCOUNT",
             Amounts = new Dictionary<PostingAmountSource, decimal> { [PostingAmountSource.Gross] = 120.00m },
-            CurrencyCode = "BGN",
+            CurrencyCode = PostingEngineTestHarness.BaseCurrencyCode,
             EntryDate = EntryDate
         };
 
@@ -409,6 +409,88 @@ public sealed class PostingEngineTests
         });
     }
 
+    [TestCase("BGN", 1, 0.511292, 12.00, 10.00, 2.00, 6.14, 5.12, 1.02)]
+    [TestCase("USD", 0.923456, 0.923456, 120.00, 100.00, 20.00, 110.81, 92.34, 18.47)]
+    public async Task Apply_ForeignCurrency_ConvertsAtTheDocumentRate_CentOnNetLine(
+        string currencyCode,
+        decimal requestedRate,
+        decimal expectedRate,
+        decimal gross,
+        decimal net,
+        decimal tax,
+        decimal baseGross,
+        decimal baseNet,
+        decimal baseTax)
+    {
+        // Arrange
+        await _harness.SeedRule(PostingRuleBuilder.Create().WithRuleKey("SALE_INVOICE").Build());
+        ApplyPostingRuleRequest request = SaleInvoiceApply(net, tax, gross) with
+        {
+            CurrencyCode = currencyCode,
+            ExchangeRate = requestedRate
+        };
+
+        // Act
+        Result<JournalEntryDto> result = await _harness.Engine.ApplyAsync(request, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True, result.ErrorCode);
+        CreateJournalEntryRequest captured = _harness.CapturedCreateRequests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(captured.Lines.Select(line => line.ExchangeRate), Is.All.EqualTo(expectedRate));
+            Assert.That(captured.Lines.Single(line => line.AccountId == 411).BaseDebitAmount, Is.EqualTo(baseGross));
+            Assert.That(captured.Lines.Single(line => line.AccountId == 701).BaseCreditAmount, Is.EqualTo(baseNet));
+            Assert.That(captured.Lines.Single(line => line.AccountId == 4532).BaseCreditAmount, Is.EqualTo(baseTax));
+        });
+    }
+
+    [Test]
+    public async Task Apply_CreditNoteWithGrossLineLast_PutsTheCentOnTheNetLine()
+    {
+        // Arrange
+        await _harness.SeedRule(PostingRuleBuilder.Create()
+            .WithRuleKey("CREDIT_NOTE")
+            .WithLines(
+                ("701", PostingDebitOrCredit.Debit, PostingAmountSource.Net),
+                ("4532", PostingDebitOrCredit.Debit, PostingAmountSource.Tax),
+                ("411", PostingDebitOrCredit.Credit, PostingAmountSource.Gross))
+            .Build());
+        ApplyPostingRuleRequest request = SaleInvoiceApply(net: 50.00m, tax: 10.00m, gross: 60.00m) with
+        {
+            RuleKey = "CREDIT_NOTE",
+            CurrencyCode = "BGN"
+        };
+
+        // Act
+        Result<JournalEntryDto> result = await _harness.Engine.ApplyAsync(request, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True, result.ErrorCode);
+        CreateJournalEntryRequest captured = _harness.CapturedCreateRequests.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(captured.Lines.Single(line => line.AccountId == 411).BaseCreditAmount, Is.EqualTo(30.68m));
+            Assert.That(captured.Lines.Single(line => line.AccountId == 701).BaseDebitAmount, Is.EqualTo(25.57m));
+            Assert.That(captured.Lines.Single(line => line.AccountId == 4532).BaseDebitAmount, Is.EqualTo(5.11m));
+        });
+    }
+
+    [Test]
+    public async Task Apply_ForeignCurrencyWithoutRate_ReturnsExchangeRateRequired_BeforeCreateDraft()
+    {
+        // Arrange
+        await _harness.SeedRule(PostingRuleBuilder.Create().WithRuleKey("SALE_INVOICE").Build());
+        ApplyPostingRuleRequest request = SaleInvoiceApply(100.00m, 20.00m, 120.00m) with { CurrencyCode = "USD" };
+
+        // Act
+        Result<JournalEntryDto> result = await _harness.Engine.ApplyAsync(request, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.EXCHANGE_RATE_REQUIRED));
+        VerifyNoDraftCreated();
+    }
+
     private void RegisterSaleInvoiceAccounts()
     {
         _harness.ReferenceData.RegisterAccountCode("411", 411);
@@ -435,7 +517,7 @@ public sealed class PostingEngineTests
             [PostingAmountSource.Tax] = tax,
             [PostingAmountSource.Gross] = gross
         },
-        CurrencyCode = "BGN",
+        CurrencyCode = PostingEngineTestHarness.BaseCurrencyCode,
         EntryDate = EntryDate
     };
 }

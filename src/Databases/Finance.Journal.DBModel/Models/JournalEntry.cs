@@ -26,7 +26,7 @@ public sealed class JournalEntry
     /// <summary>Human-readable memo describing the entry.</summary>
     public required string Description { get; set; }
 
-    /// <summary>The base currency the entry balances in (frozen at creation from <c>Country:BaseCurrency</c>).</summary>
+    /// <summary>The base currency the entry balances in (frozen at creation from the country strategy).</summary>
     [Filterable]
     [Sortable]
     public required string BaseCurrencyCode { get; set; }

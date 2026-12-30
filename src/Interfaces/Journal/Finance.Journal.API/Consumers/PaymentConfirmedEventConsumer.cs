@@ -129,6 +129,7 @@ public sealed class PaymentConfirmedEventConsumer : IConsumer<PaymentConfirmedEv
             [PostingAmountSource.Gross] = message.Amount
         },
         CurrencyCode = message.CurrencyCode,
+        ExchangeRate = message.ExchangeRate,
         EntryDate = message.PaymentDate,
         Description = $"Payment {message.DocumentNumber}",
         PostImmediately = true,

@@ -108,8 +108,8 @@ describe('paymentFormSchema (SDD-UI-FIN-002 §3.1)', () => {
   });
 
   it('previews the base amount without ever blocking on its own arithmetic', () => {
-    expect(previewBaseAmount(100, 1.955831)).toBe(195.58);
-    expect(previewBaseAmount(0, 0)).toBe(0);
+    expect(previewBaseAmount(100, 'USD', 1.955831)).toBe(195.58);
+    expect(previewBaseAmount(0, 'USD', 0)).toBe(0);
   });
 });
 

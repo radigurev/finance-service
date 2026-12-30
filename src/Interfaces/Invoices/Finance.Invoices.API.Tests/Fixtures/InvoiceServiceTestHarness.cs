@@ -85,8 +85,9 @@ public sealed class InvoiceServiceTestHarness
 
     /// <summary>Builds a harness over the supplied context with a period guard that allows every period.</summary>
     /// <param name="db">The SQLite-backed invoices context.</param>
+    /// <param name="country">The country strategy, by default the fake without currency rules.</param>
     /// <returns>A wired harness.</returns>
-    public static InvoiceServiceTestHarness Build(InvoicesDbContext db)
+    public static InvoiceServiceTestHarness Build(InvoicesDbContext db, ICountryStrategy? country = null)
     {
         ArgumentNullException.ThrowIfNull(db);
 
@@ -97,7 +98,8 @@ public sealed class InvoiceServiceTestHarness
         IMapper mapper = new MapperConfiguration(cfg => cfg.AddProfile<InvoiceMappingProfile>())
             .CreateMapper();
 
-        FakeInvoiceCountryStrategy country = new();
+        FakeInvoiceCountryStrategy fakeCountry = new();
+        country ??= fakeCountry;
         FakeInvoicePeriodGuard periodGuard = new();
         InvoiceTotalsCalculator totals = new(country);
         WorkflowEngine<Invoice> workflow = BuildWorkflow(periodGuard);
@@ -152,7 +154,7 @@ public sealed class InvoiceServiceTestHarness
         return new InvoiceServiceTestHarness(
             db,
             service,
-            country,
+            fakeCountry,
             periodGuard,
             sequenceMock,
             auditMock,

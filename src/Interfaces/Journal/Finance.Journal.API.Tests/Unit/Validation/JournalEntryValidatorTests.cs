@@ -1,6 +1,7 @@
 using Finance.Common.ErrorCodes;
 using Finance.Common.Results;
 using Finance.Common.Validation;
+using Finance.Country.BG;
 using Finance.Journal.API.Services;
 using Finance.Journal.API.Tests.Builders;
 using Finance.Journal.API.Tests.Fixtures;
@@ -38,7 +39,7 @@ public sealed class JournalEntryValidatorTests
             new ValidationChain<JournalEntryValidationContext>(
             [
                 new BalanceValidator(),
-                new LineBaseAmountValidator(),
+                new LineBaseAmountValidator(new FakeCountryStrategy([])),
                 new AccountPostabilityValidator(_referenceData),
                 new LineCurrencyValidator(_referenceData)
             ]));
@@ -494,6 +495,54 @@ public sealed class JournalEntryValidatorTests
             Assert.That(result.IsSuccess, Is.False);
             Assert.That(result.ErrorCode, Is.EqualTo(JournalErrorCodes.INVALID_LINE_BASE_AMOUNT));
         });
+    }
+
+    [Test]
+    public async Task Validate_ForeignLine_OneCentOff_Succeeds()
+    {
+        // Arrange
+        JournalEntryLineRequest eurDebit = JournalEntryLineRequestBuilder.Create()
+            .WithAccountId(1)
+            .WithCurrency("EUR")
+            .WithExchangeRate(1.955800m)
+            .WithRawAmounts(50.00m, 0m)
+            .WithBaseAmounts(97.80m, 0m)
+            .Build();
+        JournalEntryValidationContext context = ContextFor(
+            eurDebit,
+            JournalEntryLineRequestBuilder.Create().WithAccountId(2).AsCredit(97.80m).Build());
+
+        // Act
+        Result result = await _validator.ValidateAsync(context, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True, result.ErrorCode);
+    }
+
+    [Test]
+    public async Task Validate_LevLineWithTypedRate_ReturnsInvalidLineBaseAmount()
+    {
+        // Arrange
+        LineBaseAmountValidator validator = new(new BulgariaStrategy());
+        JournalEntryValidationContext context = new()
+        {
+            BaseCurrencyCode = "EUR",
+            Lines =
+            [
+                JournalEntryLineRequestBuilder.Create()
+                    .WithCurrency("BGN")
+                    .WithExchangeRate(0.51m)
+                    .WithRawAmounts(100.00m, 0m)
+                    .WithBaseAmounts(51.13m, 0m)
+                    .Build()
+            ]
+        };
+
+        // Act
+        ChainValidationResult result = await validator.ValidateAsync(context, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.ErrorCode, Is.EqualTo(JournalErrorCodes.INVALID_LINE_BASE_AMOUNT));
     }
 
     private static JournalEntryValidationContext ContextFor(params JournalEntryLineRequest[] lines)

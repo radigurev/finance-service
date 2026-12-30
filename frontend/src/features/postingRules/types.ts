@@ -105,6 +105,7 @@ export interface ApplyPostingRuleRequest {
   ruleKey: string;
   amounts: Record<string, number>;
   currencyCode: string;
+  exchangeRate: number;
   /** ISO 8601 time-zone-aware accounting date. */
   entryDate: string;
   description?: string | null;

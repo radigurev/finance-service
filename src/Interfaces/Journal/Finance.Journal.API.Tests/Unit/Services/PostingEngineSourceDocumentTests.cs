@@ -113,7 +113,7 @@ public sealed class PostingEngineSourceDocumentTests
         {
             [PostingAmountSource.Gross] = gross
         },
-        CurrencyCode = "BGN",
+        CurrencyCode = PostingEngineTestHarness.BaseCurrencyCode,
         EntryDate = EntryDate
     };
 }

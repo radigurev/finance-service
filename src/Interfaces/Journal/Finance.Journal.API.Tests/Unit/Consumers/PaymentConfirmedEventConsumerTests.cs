@@ -130,6 +130,7 @@ public sealed class PaymentConfirmedEventConsumerTests
         {
             Assert.That(_capturedRequest!.CurrencyCode, Is.EqualTo("EUR"));
             Assert.That(_capturedRequest.CurrencyCode, Is.Not.EqualTo(@event.BaseCurrencyCode));
+            Assert.That(_capturedRequest.ExchangeRate, Is.EqualTo(1.955830m));
             Assert.That(_capturedRequest.Amounts[PostingAmountSource.Gross], Is.EqualTo(1000.00m));
             Assert.That(_capturedRequest.Amounts[PostingAmountSource.Gross], Is.Not.EqualTo(@event.BaseAmount));
         });

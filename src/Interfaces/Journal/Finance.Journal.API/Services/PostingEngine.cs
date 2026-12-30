@@ -19,6 +19,9 @@ namespace Finance.Journal.API.Services;
 /// </summary>
 public sealed class PostingEngine : IPostingEngine
 {
+    private const decimal BaseCurrencyRate = 1.000000m;
+    private const decimal RoundingLeftover = 0.01m;
+
     private readonly JournalDbContext _db;
     private readonly IReferenceDataReader _referenceData;
     private readonly IJournalEntryService _journalEntries;
@@ -29,7 +32,7 @@ public sealed class PostingEngine : IPostingEngine
     /// <param name="db">The journal database context (rule resolution).</param>
     /// <param name="referenceData">The seam resolving account selector codes to postable ids.</param>
     /// <param name="journalEntries">The journal-entry service the engine delegates posting to.</param>
-    /// <param name="countryStrategy">The country strategy supplying the base currency code.</param>
+    /// <param name="countryStrategy">The country strategy supplying the base currency and the conversion.</param>
     /// <param name="logger">Structured logger for apply diagnostics.</param>
     public PostingEngine(
         JournalDbContext db,
@@ -60,20 +63,26 @@ public sealed class PostingEngine : IPostingEngine
                 $"No active posting rule was found for key '{request.RuleKey}'.");
         }
 
-        Result<List<JournalEntryLineRequest>> materialized =
-            await MaterializeLinesAsync(rule, request, cancellationToken).ConfigureAwait(false);
+        Result<decimal> exchangeRate = ResolveExchangeRate(request);
+        if (!exchangeRate.IsSuccess)
+        {
+            return Result<JournalEntryDto>.Failure(exchangeRate.ErrorCode!, exchangeRate.Detail);
+        }
+
+        Result<List<(PostingAmountSource Source, JournalEntryLineRequest Line)>> materialized =
+            await MaterializeLinesAsync(rule, request, exchangeRate.Value, cancellationToken).ConfigureAwait(false);
         if (!materialized.IsSuccess)
         {
             return Result<JournalEntryDto>.Failure(materialized.ErrorCode!, materialized.Detail);
         }
 
-        Result balanceCheck = CheckBalanced(materialized.Value!);
-        if (!balanceCheck.IsSuccess)
+        Result<List<JournalEntryLineRequest>> balanced = CheckBalanced(materialized.Value!);
+        if (!balanced.IsSuccess)
         {
-            return Result<JournalEntryDto>.Failure(balanceCheck.ErrorCode!, balanceCheck.Detail);
+            return Result<JournalEntryDto>.Failure(balanced.ErrorCode!, balanced.Detail);
         }
 
-        return await DelegateToJournalAsync(rule, request, materialized.Value!, cancellationToken)
+        return await DelegateToJournalAsync(rule, request, balanced.Value!, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -86,18 +95,39 @@ public sealed class PostingEngine : IPostingEngine
             .ConfigureAwait(false);
     }
 
-    private async Task<Result<List<JournalEntryLineRequest>>> MaterializeLinesAsync(
+    private Result<decimal> ResolveExchangeRate(ApplyPostingRuleRequest request)
+    {
+        if (string.Equals(
+            request.CurrencyCode, _countryStrategy.BaseCurrencyCode, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<decimal>.Success(BaseCurrencyRate);
+        }
+
+        decimal? exchangeRate = _countryStrategy.FixedExchangeRate(request.CurrencyCode) ?? request.ExchangeRate;
+        if (exchangeRate is not > 0m)
+        {
+            return Result<decimal>.Failure(
+                CommonErrorCodes.EXCHANGE_RATE_REQUIRED,
+                $"An amount in {request.CurrencyCode} cannot be posted without an exchange rate.");
+        }
+
+        return Result<decimal>.Success(exchangeRate.Value);
+    }
+
+    private async Task<Result<List<(PostingAmountSource Source, JournalEntryLineRequest Line)>>> MaterializeLinesAsync(
         PostingRule rule,
         ApplyPostingRuleRequest request,
+        decimal exchangeRate,
         CancellationToken cancellationToken)
     {
-        List<JournalEntryLineRequest> lines = [];
+        List<(PostingAmountSource Source, JournalEntryLineRequest Line)> lines = [];
         foreach (PostingRuleLine line in rule.Lines.OrderBy(line => line.LineNumber))
         {
             Result<decimal> amount = ResolveAmount(line, request.Amounts);
             if (!amount.IsSuccess)
             {
-                return Result<List<JournalEntryLineRequest>>.Failure(amount.ErrorCode!, amount.Detail);
+                return Result<List<(PostingAmountSource, JournalEntryLineRequest)>>.Failure(
+                    amount.ErrorCode!, amount.Detail);
             }
 
             if (amount.Value == 0m)
@@ -109,13 +139,14 @@ public sealed class PostingEngine : IPostingEngine
                 await ResolveAccountAsync(line, request.AccountOverrides, cancellationToken).ConfigureAwait(false);
             if (!accountId.IsSuccess)
             {
-                return Result<List<JournalEntryLineRequest>>.Failure(accountId.ErrorCode!, accountId.Detail);
+                return Result<List<(PostingAmountSource, JournalEntryLineRequest)>>.Failure(
+                    accountId.ErrorCode!, accountId.Detail);
             }
 
-            lines.Add(BuildLine(line, accountId.Value, amount.Value, request.CurrencyCode));
+            lines.Add((line.AmountSource, BuildLine(line, accountId.Value, amount.Value, request, exchangeRate)));
         }
 
-        return Result<List<JournalEntryLineRequest>>.Success(lines);
+        return Result<List<(PostingAmountSource, JournalEntryLineRequest)>>.Success(lines);
     }
 
     private static Result<decimal> ResolveAmount(
@@ -155,38 +186,66 @@ public sealed class PostingEngine : IPostingEngine
         return Result<int>.Success(accountId.Value);
     }
 
-    private static JournalEntryLineRequest BuildLine(
+    private JournalEntryLineRequest BuildLine(
         PostingRuleLine line,
         int accountId,
         decimal amount,
-        string currencyCode)
+        ApplyPostingRuleRequest request,
+        decimal exchangeRate)
     {
         bool isDebit = line.DebitOrCredit == PostingDebitOrCredit.Debit;
+        decimal baseAmount = _countryStrategy.ConvertToBase(amount, request.CurrencyCode, exchangeRate);
         return new JournalEntryLineRequest
         {
             AccountId = accountId,
             DebitAmount = isDebit ? amount : 0m,
             CreditAmount = isDebit ? 0m : amount,
-            CurrencyCode = currencyCode,
-            ExchangeRate = 1.000000m,
-            BaseDebitAmount = isDebit ? amount : 0m,
-            BaseCreditAmount = isDebit ? 0m : amount
+            CurrencyCode = request.CurrencyCode,
+            ExchangeRate = exchangeRate,
+            BaseDebitAmount = isDebit ? baseAmount : 0m,
+            BaseCreditAmount = isDebit ? 0m : baseAmount
         };
     }
 
-    private static Result CheckBalanced(IReadOnlyList<JournalEntryLineRequest> lines)
+    /// <summary>Checks that the lines balance and moves a cent left by the conversion onto the net line.</summary>
+    private static Result<List<JournalEntryLineRequest>> CheckBalanced(
+        IReadOnlyList<(PostingAmountSource Source, JournalEntryLineRequest Line)> materialized)
     {
-        decimal debits = lines.Sum(line => line.BaseDebitAmount);
-        decimal credits = lines.Sum(line => line.BaseCreditAmount);
-
+        List<JournalEntryLineRequest> lines = [.. materialized.Select(item => item.Line)];
+        decimal debits = lines.Sum(line => line.DebitAmount);
+        decimal credits = lines.Sum(line => line.CreditAmount);
         if (decimal.Round(debits, 2) != decimal.Round(credits, 2))
         {
-            return Result.Failure(
-                PostingErrorCodes.POSTING_RULE_UNBALANCED,
-                $"Materialized lines do not net to zero (debits {debits}, credits {credits}).");
+            return Unbalanced(debits, credits);
         }
 
-        return Result.Success();
+        decimal baseDebits = lines.Sum(line => line.BaseDebitAmount);
+        decimal baseCredits = lines.Sum(line => line.BaseCreditAmount);
+        decimal leftover = baseDebits - baseCredits;
+        if (leftover == 0m)
+        {
+            return Result<List<JournalEntryLineRequest>>.Success(lines);
+        }
+
+        int netIndex = materialized.ToList().FindIndex(item => item.Source == PostingAmountSource.Net);
+        if (Math.Abs(leftover) > RoundingLeftover || netIndex < 0)
+        {
+            return Unbalanced(baseDebits, baseCredits);
+        }
+
+        JournalEntryLineRequest net = lines[netIndex];
+        lines[netIndex] = net.DebitAmount != 0m
+            ? net with { BaseDebitAmount = net.BaseDebitAmount - leftover }
+            : net with { BaseCreditAmount = net.BaseCreditAmount + leftover };
+
+        return Result<List<JournalEntryLineRequest>>.Success(lines);
+    }
+
+    private static Result<List<JournalEntryLineRequest>> Unbalanced(decimal debits, decimal credits)
+    {
+        return Result<List<JournalEntryLineRequest>>.Failure(
+            PostingErrorCodes.POSTING_RULE_UNBALANCED,
+            $"Materialized lines do not net to zero (debits {debits}, credits {credits}).");
     }
 
     private async Task<Result<JournalEntryDto>> DelegateToJournalAsync(

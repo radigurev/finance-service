@@ -263,7 +263,7 @@ public sealed class InvoiceEndpointIntegrationTests
     {
         DocumentType = InvoiceDocumentType.SaleInvoice,
         CounterpartyId = Guid.NewGuid(),
-        CurrencyCode = "BGN",
+        CurrencyCode = "EUR",
         IssueDate = new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero),
         DueDate = new DateTimeOffset(2026, 2, 15, 0, 0, 0, TimeSpan.Zero),
         Lines = [BuildLineRequest()]

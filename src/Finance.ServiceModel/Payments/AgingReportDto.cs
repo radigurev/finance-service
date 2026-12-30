@@ -6,8 +6,7 @@ namespace Finance.ServiceModel.Payments;
 /// cached — it is derived from transactional data, so every request recomputes from the current projection state.
 /// <para><b>Sub-ledger, not general ledger.</b> On consistent books the total <c>AR</c> outstanding corresponds
 /// to the GL customers control account and the total <c>AP</c> outstanding to the suppliers control account, but
-/// v1 asserts no reconciliation — the two live in different services. For a foreign-currency document the two
-/// figures are not even expected to agree yet, because the shipped posting path is still currency-naive.</para>
+/// v1 asserts no reconciliation — the two live in different services.</para>
 /// <para><b>Eventually consistent.</b> The projection is fed by the invoice service's domain events, so a very
 /// recently confirmed invoice may be absent and a very recently cancelled or reversed one may still be counted.
 /// A confirmed CREDIT NOTE, by contrast, is absent permanently and by design: no payment can settle one.</para>

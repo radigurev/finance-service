@@ -1,6 +1,7 @@
 using Finance.Common.Enums;
 using Finance.Common.ErrorCodes;
 using Finance.Common.Results;
+using Finance.Country.BG;
 using Finance.Infrastructure.Audit.Models;
 using Finance.Invoices.API.Auditing;
 using Finance.Invoices.API.Interfaces;
@@ -17,8 +18,8 @@ namespace Finance.Invoices.API.Tests.Unit.Services;
 
 /// <summary>
 /// Unit tests for the SDD-INV-001 settlement amendment on
-/// <see cref="Finance.Invoices.API.Services.InvoiceService"/> (§2.6, §2.7, §2.11, §2.14, §6.7): the booking rate
-/// FROZEN at creation, the two additive <see cref="InvoiceConfirmedEvent"/> fields sourced from it, the
+/// <see cref="Finance.Invoices.API.Services.InvoiceService"/> (§2.6, §2.7, §2.11, §2.14, §6.7): the booking rate,
+/// editable while <c>Draft</c> and FROZEN at confirm, the two additive <see cref="InvoiceConfirmedEvent"/> fields sourced from it, the
 /// <c>Posted → Reversed</c> publish of <see cref="InvoiceReversedEvent"/> through the outbox, the best-effort
 /// <c>INVOICE_HAS_SETTLEMENTS</c> cancel guard, and the rule that the cancel and reverse PATHS never write the
 /// settlement columns.
@@ -127,24 +128,71 @@ public sealed class InvoiceSettlementAmendmentTests
         });
     }
 
-    /// <summary>
-    /// Updating a draft leaves the frozen booking rate untouched — the rate belongs to the issued document, not to
-    /// the mutable draft surface (§2.14, §2.9).
-    /// </summary>
+    /// <summary>The booking rate of a foreign invoice can be changed while the invoice is a draft (§2.14).</summary>
     [Test]
-    public async Task UpdateDraft_DoesNotChangeTheFrozenExchangeRate()
+    public async Task UpdateDraft_ForeignCurrency_TakesTheRequestedRate()
     {
         // Arrange
         Invoice draft = await PersistDraftAsync(currencyCode: "EUR", exchangeRate: 1.955830m);
 
         // Act
         Result<InvoiceDto> updated = await _harness.Service.UpdateDraftAsync(
-            draft.Id, UpdateRequest(draft), CancellationToken.None);
+            draft.Id, UpdateRequest(draft) with { ExchangeRate = 1.950000m }, CancellationToken.None);
 
         // Assert
         Assert.That(updated.IsSuccess, Is.True, updated.ErrorCode);
         Invoice reloaded = await ReloadAsync(draft.Id);
-        Assert.That(reloaded.ExchangeRate, Is.EqualTo(1.955830m));
+        Assert.That(reloaded.ExchangeRate, Is.EqualTo(1.950000m));
+    }
+
+    [Test]
+    public async Task CreateDraft_ForeignCurrencyWithoutRate_StoresZero_AndCannotBeConfirmed()
+    {
+        // Arrange
+        Invoice draft = await PersistDraftAsync(currencyCode: "USD");
+
+        // Act
+        Result<InvoiceDto> confirmed = await _harness.Service.ConfirmAsync(
+            draft.Id, ConfirmRequest(draft), CancellationToken.None);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(draft.ExchangeRate, Is.EqualTo(0m));
+            Assert.That(confirmed.ErrorCode, Is.EqualTo(CommonErrorCodes.EXCHANGE_RATE_REQUIRED));
+            Assert.That(_harness.SequenceCounters, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task CreateDraft_Lev_FreezesTheOfficialRate()
+    {
+        // Arrange
+        _harness = InvoiceServiceTestHarness.Build(_scope.Context, new BulgariaStrategy());
+
+        // Act
+        Invoice draft = await PersistDraftAsync(currencyCode: "BGN", exchangeRate: 1.000000m);
+
+        // Assert
+        Assert.That(draft.ExchangeRate, Is.EqualTo(0.511292m));
+    }
+
+    [TestCase("BGN", null)]
+    [TestCase("EUR", CommonErrorCodes.CURRENCY_NOT_ALLOWED)]
+    public async Task UpdateDraft_LevRule_KeepsStoredLevDrafts_RefusesNewOnes(
+        string storedCurrency,
+        string? expectedErrorCode)
+    {
+        // Arrange
+        _harness = InvoiceServiceTestHarness.Build(_scope.Context, new BulgariaStrategy());
+        Invoice draft = await PersistDraftAsync(currencyCode: storedCurrency);
+
+        // Act
+        Result<InvoiceDto> updated = await _harness.Service.UpdateDraftAsync(
+            draft.Id, UpdateRequest(draft) with { CurrencyCode = "BGN" }, CancellationToken.None);
+
+        // Assert
+        Assert.That(updated.ErrorCode, Is.EqualTo(expectedErrorCode));
     }
 
     // ---- The two additive InvoiceConfirmedEvent fields (SDD-INV-001 §2.11/§2.15) ----

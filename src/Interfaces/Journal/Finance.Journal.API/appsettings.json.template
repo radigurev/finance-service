@@ -22,7 +22,7 @@
   },
   "Country": {
     "Code": "BG",
-    "BaseCurrency": "BGN"
+    "BaseCurrency": "EUR"
   },
   "Gateway": {
     "BaseUrl": "<FINANCE_GATEWAY_BASE_URL>"

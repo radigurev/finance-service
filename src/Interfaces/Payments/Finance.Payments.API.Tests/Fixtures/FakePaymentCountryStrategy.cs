@@ -64,6 +64,19 @@ public sealed class FakePaymentCountryStrategy : ICountryStrategy
         return $"{PrefixFor(documentType)}-{DocumentNumberYear}-{sequenceValue:000000}";
     }
 
+    /// <inheritdoc />
+    public decimal ConvertToBase(decimal amount, string currencyCode, decimal exchangeRate) =>
+        ApplyTaxRounding(amount * exchangeRate);
+
+    /// <inheritdoc />
+    public decimal? FixedExchangeRate(string currencyCode) => null;
+
+    /// <inheritdoc />
+    public bool IsCurrencyAllowed(
+        string currencyCode,
+        DateTimeOffset documentDate,
+        DateTimeOffset? storedDate = null) => true;
+
     private static string PrefixFor(PaymentDocumentType documentType) => documentType switch
     {
         PaymentDocumentType.CustomerReceipt => "RCT",

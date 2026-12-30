@@ -28,11 +28,8 @@ public sealed record CreateInvoiceRequest
     public required IReadOnlyList<InvoiceLineRequest> Lines { get; init; }
 
     /// <summary>
-    /// The booking rate at which the invoice's <see cref="CurrencyCode"/> amounts are booked into the
-    /// server-resolved base currency (SDD-INV-001 §2.14). The service FREEZES it on the document at creation:
-    /// <c>1.000000</c> whenever the transactional currency equals the base currency (the supplied value is then
-    /// irrelevant), otherwise this caller-supplied rate — automatic rate resolution is deferred to SDD-FIN-005.
-    /// When omitted the service freezes <c>1.000000</c>.
+    /// The booking rate: base currency for one unit of <see cref="CurrencyCode"/> (SDD-INV-001 §2.14). Required
+    /// for a foreign currency other than BGN; ignored for the base currency and for BGN.
     /// </summary>
     public decimal? ExchangeRate { get; init; }
 

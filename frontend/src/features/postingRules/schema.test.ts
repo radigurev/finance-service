@@ -61,6 +61,7 @@ describe('applyPostingRuleFormSchema (SDD-FIN-006 §2.5)', () => {
       tax: 20,
       gross: 120,
       currencyCode: 'BGN',
+      exchangeRate: 1,
       entryDate: '2026-06-01',
       postImmediately: true
     });
@@ -73,6 +74,7 @@ describe('applyPostingRuleFormSchema (SDD-FIN-006 §2.5)', () => {
       tax: 0,
       gross: 0,
       currencyCode: 'BGN',
+      exchangeRate: 1,
       entryDate: '2026-06-01',
       postImmediately: false
     });

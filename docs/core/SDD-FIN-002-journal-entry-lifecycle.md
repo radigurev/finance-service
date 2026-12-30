@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 10 — manual journal entries: double-entry invariants + Draft→Posted→Reversed lifecycle. Period-lock guard is an extension seam pending SDD-FIN-004; posting rules (FIN-006) and GL/trial-balance (FIN-003) are deferred.)
 > Owner: Finance
-> Last updated: 2026-12-27
+> Last updated: 2026-12-30
 > Category: Core
 > Service: `Finance.Journal.API` — port **6004**, database `finance_journal`
 > Related: SDD-FIN-001 (Double-Entry Engine — the `JournalEntry`/`JournalEntryLine` entities and invariants this lifecycle operates on), SDD-INFRA-008 (Workflow Engine — `IWorkflowEngine<JournalEntry>`, `AllowedNextStates`, guards, status history, RowVersion), SDD-INFRA-006 (transactional outbox — posting/reversal events), SDD-INFRA-009 (base service/controller, `Result<T>`), SDD-INFRA-003 (gapless `JE` numbering), SDD-AUDIT-001 (audit-first; Posted is immutable), SDD-INFRA-001 (correlation, ProblemDetails), SDD-INFRA-005 (list filtering/paging), SDD-INFRA-007 (cross-aggregate guards), SDD-INT-AUTH-001 (RBAC), SDD-ACCT-001 (postable accounts), SDD-NOM-001 (currencies), SDD-FIN-004 (Fiscal Period Management — DEFERRED; the period-lock guard is an extension seam here), SDD-FIN-003 (GL & Trial Balance — future), SDD-FIN-006 (Posting Engine — future)
@@ -65,7 +65,8 @@ Two principles govern the lifecycle:
 - Requires permission `finance.journal:create`.
 - The request MUST be validated against the full SDD-FIN-001 surface (balance, lines, accounts, currencies) **before** persisting; a failing draft MUST NOT be saved.
 - `EntryNumber` MUST remain NULL while `Draft` (the gapless number is assigned only at posting, §2.4).
-- `BaseCurrencyCode` MUST be set from configuration (`Country:BaseCurrency`) and frozen on the entry.
+- `BaseCurrencyCode` MUST be set from `ICountryStrategy.BaseCurrencyCode` (SDD-CTRY-001) and frozen on the entry.
+- A line in BGN on an entry dated 2026 or later MUST be refused with `CURRENCY_NOT_ALLOWED` (SDD-CTRY-001 §2.7). The request validator checks it, so the event consumers can still post BGN documents.
 - `CorrelationId` MUST be captured from `ICorrelationIdAccessor`; `CreatedAt` server-side (`SYSDATETIMEOFFSET()`); `CreatedBy` from the authenticated principal.
 - Draft creation MUST write an audit `Create` row (`BeforeJson = null`) — drafts are not yet legally posted, but the audit trail records the creation. (Resolved decision §7: draft create is audited for completeness; the legally-mandatory rows are post and reverse per SDD-AUDIT-001 §2.1.)
 - No domain event is published on draft creation (only post/reverse publish events).
@@ -87,6 +88,7 @@ Two principles govern the lifecycle:
 - `PUT /api/v1/journal-entries/{id}` MUST update a `Draft` entry only (description, lines). Requires `finance.journal:create`.
   - An update against a `Posted` or `Reversed` entry MUST be rejected with `CANNOT_EDIT_POSTED_ENTRY` — posted entries are immutable (§2.8).
   - The updated draft MUST re-validate against the SDD-FIN-001 surface before persisting.
+  - The BGN rule of §2.3 applies, except when the stored draft already has a line in BGN and is dated 2026 or later.
   - Optimistic concurrency MUST be enforced via the base64 `RowVersion`; a stale token MUST yield `CONCURRENT_MODIFICATION` (SDD-INFRA-009 `SaveWithConcurrencyCheck`).
   - An update MUST write an audit `Update` row (`BeforeJson` = prior draft snapshot).
 - `DELETE /api/v1/journal-entries/{id}` MUST hard-delete a `Draft` entry only. Requires `finance.journal:delete`.
@@ -117,7 +119,7 @@ Two principles govern the lifecycle:
 - `POSTING_PERIOD_CLOSED` MUST be defined in `JournalErrorCodes` now (so the seam, the error mapping, and the test stub exist) even though the default guard never returns it in this batch.
 
 ### 2.8 Immutability of posted entries (MUST — SDD-AUDIT-001)
-- A `Posted` entry's lines, amounts, accounts, currencies, and `EntryNumber` MUST NEVER be UPDATEd. The only permitted mutation on a posted entry is the `Posted → Reversed` state flag (with its `RowVersion`/status-history) performed by §2.6.
+- A `Posted` entry's lines, amounts, accounts, currencies, and `EntryNumber` MUST NEVER be UPDATEd. The only permitted mutation on a posted entry is the `Posted → Reversed` state flag (with its `RowVersion`/status-history) performed by §2.6. One exception: the conversion script of CHG-FEAT-001, run once by the user when EUR became the base currency, changes the base currency, rates and base amounts of posted entries and writes an audit row.
 - `PUT` and `DELETE` against a non-`Draft` entry MUST be rejected with `CANNOT_EDIT_POSTED_ENTRY`.
 - A reversed original keeps BOTH its original posted row and its `Reversed` flag; the reversal entry is a separate posted row. Nothing is overwritten (SDD-AUDIT-001 immutability).
 
@@ -156,6 +158,7 @@ Two principles govern the lifecycle:
 |---|---|---|---|
 | Create/Update | `Lines` | SDD-FIN-001 shape surface (count ≥ 2, debit-XOR-credit, no-zero, currency shape) | `MIN_TWO_LINES_REQUIRED`, `LINE_DEBIT_AND_CREDIT_SET`, `LINE_HAS_NO_AMOUNT`, `INVALID_LINE_CURRENCY` |
 | Create/Update | `EntryDate` | Required | `INVALID_ENTRY_DATE` |
+| Create/Update | `Lines[].CurrencyCode` | `BGN` only with an `EntryDate` before 1 January 2026 (§2.3, §2.5) | `CURRENCY_NOT_ALLOWED` |
 | Reverse | `Reason` | NotEmpty | `REVERSAL_REASON_REQUIRED` |
 
 ### 3.2 Cross-aggregate / workflow guards (SDD-INFRA-007 / SDD-INFRA-008)
@@ -193,6 +196,7 @@ All errors are RFC-7807 ProblemDetails per SDD-INFRA-001 (`title` = code, `detai
 | `UNBALANCED_ENTRY` | 400 | (from SDD-FIN-001) post-time balance re-check failed | Validation (balance) |
 | `ACCOUNT_NOT_POSTABLE` | 409 | (from SDD-FIN-001) line account not postable at post time | Conflict (cross-aggregate) |
 | `MIN_TWO_LINES_REQUIRED` / `LINE_DEBIT_AND_CREDIT_SET` / `LINE_HAS_NO_AMOUNT` / `INVALID_LINE_CURRENCY` / `INVALID_LINE_BASE_AMOUNT` / `INVALID_ENTRY_DATE` | 400 / 409 | (from SDD-FIN-001) line/shape invariants | Validation / Conflict |
+| `CURRENCY_NOT_ALLOWED` | 400 | A line in BGN on an entry dated 2026 or later (§2.3, §2.5) | Validation |
 
 `ENTRY_NOT_DRAFT`, `CANNOT_EDIT_POSTED_ENTRY`, `INVALID_JOURNAL_STATE_TRANSITION`, and `POSTING_PERIOD_CLOSED` are all state conflicts → **409**; the `DefaultErrorCodeToStatusMap` MUST be extended to map these (none match the default `*_NOT_FOUND`/`*_CONFLICT`/`CONCURRENT_*` patterns). `REVERSAL_REASON_REQUIRED` → 400.
 
@@ -209,6 +213,7 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 - **v1 — Initial specification (Batch 10).** Manual journal entries: `Draft → Posted → Reversed` via `IWorkflowEngine<JournalEntry>`; gapless `JE` numbering at posting; audit-first → outbox `JournalEntryPostedEvent` / `JournalEntryReversedEvent`; sign-flipped reversal linked by `ReversesEntryId`; `Posted` immutable; `IPostingPeriodGuard` seam defaulting to always-open.
 - **v1, CHG-FIX-004 (2026-12-27), BREAKING.** `POST /{id}/reverse` returns 409 `POSTING_PERIOD_CLOSED` where it returned 200 when the original's period is closed, missing or unconfirmed. It stays on `/api/v1/` because it closes a defect against the period-close invariant (SDD-FIN-004); no state, error-code, event or database change. Runbooks that correct historical entries must reopen the period first.
 - **v1, CHG-FIX-008 (2026-12-27), non-breaking.** The event consumers read the gateway with the token of a Journal service user, so payment reversals reach the ledger. No API, error-code, event or database change.
+- **v1, CHG-FEAT-001 (2026-12-30), non-breaking.** The base currency is EUR and comes from `ICountryStrategy`, not from the settings. New lines in BGN are accepted only on entries dated before 2026.
 - **Deferred (future versions / specs):**
   - **Period lock** — SDD-FIN-004 supplies the real `IPostingPeriodGuard` and activates `POSTING_PERIOD_CLOSED`. This is purely additive (the seam and error code already exist) — no version bump, no contract change.
   - **Rule-derived posting** — SDD-FIN-006 adds a posting endpoint that derives lines from a document; this spec's manual surface is unchanged.
@@ -265,13 +270,16 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 | Test name | Kind |
 |---|---|
 | `CreateDraft_ValidBalancedEntry_PersistsInDraft_WithNullEntryNumber` | [Unit] |
-| `CreateDraft_SetsBaseCurrencyFromConfiguration` | [Unit] |
+| `CreateDraft_FreezesTheGivenBaseCurrency` | [Unit] |
 | `CreateDraft_RecordsAuditCreate` | [Unit] |
 | `UpdateDraft_StaleRowVersion_ReturnsConcurrentModification` | [Unit] |
 | `Get_ReturnsNotFound_WhenEntryDoesNotExist` | [Unit] |
 | `Search_ReturnsPagedResultOrderedByEntryDateDescending` | [Unit] |
 | `Search_DoesNotCacheTransactionalData` | [Unit] |
 | `JournalErrorCodes_DefinesPostingPeriodClosed_ForDeferredFin004Seam` | [Unit] |
+| `Validate_LevLine_OnlyBefore2026` | [Unit] |
+| `UpdateDraft_SwitchedToLevIn2026_ReturnsCurrencyNotAllowed` | [Unit] |
+| `UpdateDraft_StoredLevEntryOf2026_StaysEditable` | [Unit] |
 
 ### 6.5 Endpoint & wiring (Integration — `[Category("Integration")]`, excluded from the fast offline run)
 

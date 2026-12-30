@@ -6,8 +6,8 @@ namespace Finance.Payments.API.Services;
 /// <summary>
 /// Computes the base-currency value of a payment via <see cref="ICountryStrategy"/> (SDD-PAY-001 §2.8;
 /// SDD-FIN-005). All arithmetic is <c>decimal</c> — <c>double</c>/<c>float</c> MUST NEVER appear on a payment
-/// code path — and the rounding mode is delegated to
-/// <see cref="ICountryStrategy.ApplyTaxRounding"/> so the core never inlines one. Pure and side-effect-free
+/// code path — and the conversion is delegated to
+/// <see cref="ICountryStrategy.ConvertToBase"/> so the core never inlines one. Pure and side-effect-free
 /// apart from stamping <see cref="Payment.BaseAmount"/> in <see cref="Recompute"/>.
 /// </summary>
 public sealed class PaymentAmountCalculator
@@ -15,7 +15,7 @@ public sealed class PaymentAmountCalculator
     private readonly ICountryStrategy _countryStrategy;
 
     /// <summary>Creates a new <see cref="PaymentAmountCalculator"/>.</summary>
-    /// <param name="countryStrategy">The country strategy owning monetary rounding (SDD-CTRY-001).</param>
+    /// <param name="countryStrategy">The country strategy owning the conversion (SDD-CTRY-001).</param>
     public PaymentAmountCalculator(ICountryStrategy countryStrategy)
     {
         ArgumentNullException.ThrowIfNull(countryStrategy);
@@ -23,14 +23,15 @@ public sealed class PaymentAmountCalculator
     }
 
     /// <summary>
-    /// Computes the country-rounded base amount for a transactional amount and rate.
+    /// Computes the country-rounded base amount for a transactional amount, currency and rate.
     /// </summary>
     /// <param name="amount">The transactional cash amount.</param>
+    /// <param name="currencyCode">The currency of the amount.</param>
     /// <param name="exchangeRate">The rate at the payment date.</param>
-    /// <returns>The rounded <c>amount × exchangeRate</c> in the base currency.</returns>
-    public decimal ComputeBaseAmount(decimal amount, decimal exchangeRate)
+    /// <returns>The rounded amount in the base currency.</returns>
+    public decimal ComputeBaseAmount(decimal amount, string currencyCode, decimal exchangeRate)
     {
-        return _countryStrategy.ApplyTaxRounding(amount * exchangeRate);
+        return _countryStrategy.ConvertToBase(amount, currencyCode, exchangeRate);
     }
 
     /// <summary>
@@ -42,7 +43,7 @@ public sealed class PaymentAmountCalculator
     public void Recompute(Payment payment)
     {
         ArgumentNullException.ThrowIfNull(payment);
-        payment.BaseAmount = ComputeBaseAmount(payment.Amount, payment.ExchangeRate);
+        payment.BaseAmount = ComputeBaseAmount(payment.Amount, payment.CurrencyCode, payment.ExchangeRate);
     }
 
     /// <summary>
@@ -55,6 +56,6 @@ public sealed class PaymentAmountCalculator
     public bool Reconciles(Payment payment)
     {
         ArgumentNullException.ThrowIfNull(payment);
-        return payment.BaseAmount == ComputeBaseAmount(payment.Amount, payment.ExchangeRate);
+        return payment.BaseAmount == ComputeBaseAmount(payment.Amount, payment.CurrencyCode, payment.ExchangeRate);
     }
 }

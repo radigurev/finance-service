@@ -39,7 +39,7 @@ public sealed class JournalEndpointIntegrationTests
     private const string ReversePermission = "finance.journal:reverse";
     private const string DeletePermission = "finance.journal:delete";
     private const string ReadPermission = "finance.journal:read";
-    private const string BaseCurrency = "BGN";
+    private const string BaseCurrency = "EUR";
 
     private FinanceApiFactory<Program> _factory = null!;
     private FakeReferenceDataReader _referenceData = null!;

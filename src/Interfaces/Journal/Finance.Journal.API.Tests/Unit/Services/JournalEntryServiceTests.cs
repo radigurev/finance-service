@@ -1,6 +1,7 @@
 using Finance.Common.Enums;
 using Finance.Common.ErrorCodes;
 using Finance.Common.Results;
+using Finance.Country.BG;
 using Finance.GenericFiltering.Models;
 using Finance.Infrastructure.Audit.Models;
 using Finance.Journal.API.Auditing;
@@ -71,9 +72,9 @@ public sealed class JournalEntryServiceTests
         });
     }
 
-    /// <summary>Creating a draft freezes the base currency supplied from configuration (§2.3, §6.4).</summary>
+    /// <summary>Creating a draft freezes the base currency given by the caller (§2.3, §6.4).</summary>
     [Test]
-    public async Task CreateDraft_SetsBaseCurrencyFromConfiguration()
+    public async Task CreateDraft_FreezesTheGivenBaseCurrency()
     {
         // Arrange
         CreateJournalEntryRequest request = CreateJournalEntryRequestBuilder.Create().Build();
@@ -888,7 +889,75 @@ public sealed class JournalEntryServiceTests
         });
     }
 
+    // ---- Rule for BGN (SDD-FIN-002 §2.5, CHG-FEAT-001) ----
+
+    [Test]
+    public async Task UpdateDraft_SwitchedToLevIn2026_ReturnsCurrencyNotAllowed()
+    {
+        // Arrange
+        _harness = JournalEntryServiceTestHarness.Build(_scope.Context, new BulgariaStrategy());
+        JournalEntry draft = await PersistEuroBaseDraftAsync("EUR", 1.000000m, 100.00m);
+        UpdateJournalEntryRequest request = UpdateRequest(draft) with { Lines = Lines("BGN", 0.511292m, 51.13m) };
+
+        // Act
+        Result<JournalEntryDto> result = await _harness.Service.UpdateDraftAsync(
+            draft.Id, request, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.CURRENCY_NOT_ALLOWED));
+    }
+
+    [Test]
+    public async Task UpdateDraft_StoredLevEntryOf2026_StaysEditable()
+    {
+        // Arrange
+        _harness = JournalEntryServiceTestHarness.Build(_scope.Context, new BulgariaStrategy());
+        JournalEntry draft = await PersistEuroBaseDraftAsync("BGN", 0.511292m, 51.13m);
+        UpdateJournalEntryRequest request = UpdateRequest(draft) with { Lines = Lines("BGN", 0.511292m, 51.13m) };
+
+        // Act
+        Result<JournalEntryDto> result = await _harness.Service.UpdateDraftAsync(
+            draft.Id, request, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True, result.ErrorCode);
+    }
+
     // ---- Helpers ----
+
+    private async Task<JournalEntry> PersistEuroBaseDraftAsync(
+        string currencyCode,
+        decimal exchangeRate,
+        decimal baseAmount)
+    {
+        Result<JournalEntryDto> created = await _harness.Service.CreateDraftAsync(
+            CreateJournalEntryRequestBuilder.Create()
+                .WithLines(Lines(currencyCode, exchangeRate, baseAmount))
+                .Build(),
+            "EUR",
+            CancellationToken.None);
+        Assert.That(created.IsSuccess, Is.True, created.ErrorCode);
+        _scope.Context.ChangeTracker.Clear();
+        return await ReloadAsync(created.Value!.Id);
+    }
+
+    private static JournalEntryLineRequest[] Lines(string currencyCode, decimal exchangeRate, decimal baseAmount) =>
+    [
+        JournalEntryLineRequestBuilder.Create()
+            .WithAccountId(1)
+            .WithCurrency(currencyCode)
+            .WithExchangeRate(exchangeRate)
+            .WithRawAmounts(100.00m, 0m)
+            .WithBaseAmounts(baseAmount, 0m)
+            .Build(),
+        JournalEntryLineRequestBuilder.Create()
+            .WithAccountId(2)
+            .WithCurrency(currencyCode)
+            .WithExchangeRate(exchangeRate)
+            .WithRawAmounts(0m, 100.00m)
+            .WithBaseAmounts(0m, baseAmount)
+            .Build()
+    ];
 
     private async Task<JournalEntry> PersistDraftAsync()
     {

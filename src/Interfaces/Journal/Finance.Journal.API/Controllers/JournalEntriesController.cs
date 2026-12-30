@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using Finance.Common.Results;
+using Finance.Country.Abstractions;
 using Finance.GenericFiltering.Models;
 using Finance.Infrastructure.Web.Controllers;
 using Finance.Infrastructure.Web.ErrorMapping;
@@ -21,23 +22,21 @@ namespace Finance.Journal.API.Controllers;
 [Produces("application/json")]
 public sealed class JournalEntriesController : BaseApiController
 {
-    private const string DefaultBaseCurrency = "BGN";
-
     private readonly IJournalEntryService _entries;
-    private readonly IConfiguration _configuration;
+    private readonly ICountryStrategy _country;
 
     /// <summary>Creates a new <see cref="JournalEntriesController"/>.</summary>
     /// <param name="entries">The journal-entry application service.</param>
-    /// <param name="configuration">Configuration carrying <c>Country:BaseCurrency</c>.</param>
+    /// <param name="country">The country strategy supplying the base currency.</param>
     /// <param name="statusMap">The error-code → HTTP-status map used by the base controller.</param>
     public JournalEntriesController(
         IJournalEntryService entries,
-        IConfiguration configuration,
+        ICountryStrategy country,
         IErrorCodeToStatusMap statusMap)
         : base(statusMap)
     {
         _entries = entries;
-        _configuration = configuration;
+        _country = country;
     }
 
     /// <summary>Lists journal entries as a filtered, sorted, and paged envelope (SDD-FIN-002 §2.9).</summary>
@@ -84,9 +83,9 @@ public sealed class JournalEntriesController : BaseApiController
         CreateJournalEntryRequest request,
         CancellationToken cancellationToken)
     {
-        string baseCurrency = _configuration["Country:BaseCurrency"] ?? DefaultBaseCurrency;
-        Result<JournalEntryDto> result =
-            await _entries.CreateDraftAsync(request, baseCurrency, cancellationToken).ConfigureAwait(false);
+        Result<JournalEntryDto> result = await _entries
+            .CreateDraftAsync(request, _country.BaseCurrencyCode, cancellationToken)
+            .ConfigureAwait(false);
 
         if (!result.IsSuccess)
         {

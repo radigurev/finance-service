@@ -173,6 +173,16 @@ public sealed class InvoiceService
             return Result<InvoiceDto>.Failure(tokenResult.ErrorCode!, tokenResult.Detail);
         }
 
+        bool keepsCurrency = string.Equals(
+            invoice.CurrencyCode, request.CurrencyCode, StringComparison.OrdinalIgnoreCase);
+        DateTimeOffset? storedDate = keepsCurrency ? invoice.IssueDate : null;
+        if (!_country.IsCurrencyAllowed(request.CurrencyCode, request.IssueDate, storedDate))
+        {
+            return Result<InvoiceDto>.Failure(
+                CommonErrorCodes.CURRENCY_NOT_ALLOWED,
+                $"An invoice in {request.CurrencyCode} dated {request.IssueDate:yyyy-MM-dd} is not accepted.");
+        }
+
         return await PersistDraftUpdateAsync(invoice, request, cancellationToken).ConfigureAwait(false);
     }
 
@@ -360,6 +370,13 @@ public sealed class InvoiceService
             return Result.Failure(InvoiceErrorCodes.INVOICE_LINES_REQUIRED);
         }
 
+        if (invoice.ExchangeRate <= 0m)
+        {
+            return Result.Failure(
+                CommonErrorCodes.EXCHANGE_RATE_REQUIRED,
+                $"An invoice in {invoice.CurrencyCode} cannot be confirmed without an exchange rate.");
+        }
+
         _totals.Recompute(invoice);
 
         Result reconciled = ReconcileTotals(invoice);
@@ -401,17 +418,14 @@ public sealed class InvoiceService
     }
 
     /// <summary>
-    /// Resolves the booking rate FROZEN on the document at creation (SDD-INV-001 §2.14): <c>1.000000</c>
-    /// whenever the transactional currency equals the base currency, otherwise the caller-supplied rate
-    /// (automatic resolution from a rate table is deferred to SDD-FIN-005). It is the only source of
-    /// <c>InvoiceConfirmedEvent.BookingExchangeRate</c>, so it is never fabricated for a non-base-currency
-    /// document.
+    /// Resolves the booking rate of a draft (SDD-INV-001 §2.14): <c>1.000000</c> for the base currency, the
+    /// fixed rate when the currency has one, otherwise the caller-supplied rate, or <c>0</c> when it is missing.
     /// </summary>
     /// <param name="currencyCode">The invoice transactional currency.</param>
     /// <param name="baseCurrencyCode">The base currency resolved from the country strategy.</param>
     /// <param name="requestedRate">The caller-supplied rate, or <c>null</c> when omitted.</param>
-    /// <returns>The rate to freeze on the invoice.</returns>
-    private static decimal ResolveBookingRate(
+    /// <returns>The rate to store on the invoice.</returns>
+    private decimal ResolveBookingRate(
         string currencyCode,
         string baseCurrencyCode,
         decimal? requestedRate)
@@ -421,7 +435,7 @@ public sealed class InvoiceService
             return BaseCurrencyBookingRate;
         }
 
-        return requestedRate is decimal rate && rate > 0m ? rate : BaseCurrencyBookingRate;
+        return _country.FixedExchangeRate(currencyCode) ?? requestedRate ?? 0m;
     }
 
     private string ResolveCorrelationId(string? requestedCorrelationId)
@@ -516,6 +530,8 @@ public sealed class InvoiceService
 
         invoice.CounterpartyId = request.CounterpartyId;
         invoice.CurrencyCode = request.CurrencyCode;
+        invoice.ExchangeRate = ResolveBookingRate(
+            request.CurrencyCode, invoice.BaseCurrencyCode, request.ExchangeRate);
         invoice.IssueDate = request.IssueDate;
         invoice.DueDate = request.DueDate;
         Db.InvoiceLines.RemoveRange(invoice.Lines);

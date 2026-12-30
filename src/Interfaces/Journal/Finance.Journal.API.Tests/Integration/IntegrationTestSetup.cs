@@ -36,7 +36,7 @@ public sealed class IntegrationTestSetup
         Environment.SetEnvironmentVariable("Gateway__BaseUrl", Gateway.Url);
         Environment.SetEnvironmentVariable("ServiceUser__Username", "finance_journal");
         Environment.SetEnvironmentVariable("ServiceUser__Password", "integration-test-password");
-        Environment.SetEnvironmentVariable("Country__BaseCurrency", "BGN");
+        Environment.SetEnvironmentVariable("Country__BaseCurrency", "EUR");
     }
 
     /// <summary>Disposes the containers after the last integration test.</summary>

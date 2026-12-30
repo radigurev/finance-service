@@ -1,5 +1,7 @@
 using Finance.Common.ErrorCodes;
 using Finance.Country.Abstractions;
+using Finance.Country.BG;
+using Finance.Journal.API.Tests.Fixtures;
 using Finance.Journal.API.Validators;
 using Finance.ServiceModel.Posting;
 using FluentValidation.Results;
@@ -27,7 +29,7 @@ public sealed class PostingRuleRequestValidatorTests
     {
         _createValidator = new CreatePostingRuleRequestValidator();
         _lineValidator = new CreatePostingRuleLineRequestValidator();
-        _applyValidator = new ApplyPostingRuleRequestValidator();
+        _applyValidator = new ApplyPostingRuleRequestValidator(new FakeCountryStrategy([]));
     }
 
     /// <summary>A well-formed create request passes the shape validator (SDD-FIN-006 §3.1).</summary>
@@ -246,6 +248,19 @@ public sealed class PostingRuleRequestValidatorTests
 
         // Assert
         Assert.That(ErrorCodes(result), Does.Contain(JournalErrorCodes.INVALID_ENTRY_DATE));
+    }
+
+    [Test]
+    public void Validate_ApplyLevDatedIn2026_ReturnsCurrencyNotAllowed()
+    {
+        // Arrange
+        ApplyPostingRuleRequestValidator validator = new(new BulgariaStrategy());
+
+        // Act
+        ValidationResult result = validator.Validate(BuildApplyRequest());
+
+        // Assert
+        Assert.That(ErrorCodes(result), Does.Contain(CommonErrorCodes.CURRENCY_NOT_ALLOWED));
     }
 
     private static CreatePostingRuleRequest BuildCreateRequest(string ruleKey)

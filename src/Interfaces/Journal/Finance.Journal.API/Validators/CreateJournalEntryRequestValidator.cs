@@ -1,4 +1,5 @@
 using Finance.Common.ErrorCodes;
+using Finance.Country.Abstractions;
 using Finance.ServiceModel.Journal;
 using FluentValidation;
 
@@ -13,8 +14,11 @@ namespace Finance.Journal.API.Validators;
 public sealed class CreateJournalEntryRequestValidator : AbstractValidator<CreateJournalEntryRequest>
 {
     /// <summary>Configures the create-request shape rules.</summary>
-    public CreateJournalEntryRequestValidator()
+    /// <param name="country">The country strategy owning the currency rules.</param>
+    public CreateJournalEntryRequestValidator(ICountryStrategy country)
     {
+        ArgumentNullException.ThrowIfNull(country);
+
         RuleFor(request => request.EntryDate)
             .Must(date => date != default)
             .WithErrorCode(JournalErrorCodes.INVALID_ENTRY_DATE);
@@ -24,6 +28,8 @@ public sealed class CreateJournalEntryRequestValidator : AbstractValidator<Creat
             .WithErrorCode(JournalErrorCodes.MIN_TWO_LINES_REQUIRED);
 
         RuleForEach(request => request.Lines)
-            .SetValidator(new JournalEntryLineRequestValidator());
+            .SetValidator(new JournalEntryLineRequestValidator())
+            .Must((request, line) => country.IsCurrencyAllowed(line.CurrencyCode, request.EntryDate))
+            .WithErrorCode(CommonErrorCodes.CURRENCY_NOT_ALLOWED);
     }
 }

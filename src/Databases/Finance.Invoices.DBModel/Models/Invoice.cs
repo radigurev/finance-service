@@ -49,9 +49,8 @@ public sealed class Invoice
 
     /// <summary>
     /// The invoice's BOOKING rate: the rate at which its <see cref="CurrencyCode"/> amounts were booked into
-    /// <see cref="BaseCurrencyCode"/> (SDD-INV-001 §2.14). Set at creation and then FROZEN for the life of the
-    /// document exactly as <see cref="BaseCurrencyCode"/> is — <c>1.000000</c> when the transactional currency
-    /// equals the base currency, otherwise the caller-supplied rate until SDD-FIN-005's automatic lookup lands.
+    /// <see cref="BaseCurrencyCode"/> (SDD-INV-001 §2.14). It can be changed while the invoice is a <c>Draft</c>
+    /// and is FROZEN at confirm; <c>0</c> means that the rate is missing.
     /// <para>It is the ONLY source of <c>InvoiceConfirmedEvent.BookingExchangeRate</c>, which SDD-PAY-002
     /// mirrors onto its open-item projection for the realized-FX difference and SDD-PAY-003's base outstanding.
     /// Unlike the three settlement columns it is part of the ISSUED document, so the §2.9 immutability rule

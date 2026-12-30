@@ -63,7 +63,7 @@ public sealed class AgingService : IAgingService
     /// <param name="mapper">The AutoMapper instance mapping the projection row onto its report DTO.</param>
     /// <param name="bucketCalculator">The pure aging bucket calculator.</param>
     /// <param name="settlement">The single derived-settlement-status calculator (SDD-PAY-002 §2.8).</param>
-    /// <param name="countryStrategy">The country strategy owning the base currency and monetary rounding.</param>
+    /// <param name="countryStrategy">The country strategy owning the base currency and the conversion.</param>
     /// <param name="timeProvider">The clock supplying "today" for the as-of path choice and the future-date guard.</param>
     /// <param name="logger">Structured logger for read-path diagnostics; counterparty identifiers are never logged.</param>
     public AgingService(
@@ -358,7 +358,8 @@ public sealed class AgingService : IAgingService
         {
             Row = row,
             Outstanding = outstanding,
-            BaseOutstanding = _countryStrategy.ApplyTaxRounding(outstanding * row.Item.BookingExchangeRate),
+            BaseOutstanding = _countryStrategy.ConvertToBase(
+                outstanding, row.Item.CurrencyCode, row.Item.BookingExchangeRate),
             DaysPastDue = daysPastDue,
             BucketIndex = AgingBucketCalculator.Assign(buckets, daysPastDue)
         };

@@ -62,7 +62,7 @@ public sealed record InvoiceDto
     public required SettlementStatus SettlementStatus { get; init; }
 
     /// <summary>
-    /// The booking rate frozen at creation, at which the invoice's <see cref="CurrencyCode"/> amounts were
+    /// The booking rate frozen at confirm, at which the invoice's <see cref="CurrencyCode"/> amounts were
     /// booked into <see cref="BaseCurrencyCode"/> (SDD-INV-001 §2.14). Exposed for FX display only.
     /// </summary>
     public required decimal ExchangeRate { get; init; }

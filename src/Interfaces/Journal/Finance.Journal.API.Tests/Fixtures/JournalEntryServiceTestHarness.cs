@@ -2,6 +2,7 @@ using AutoMapper;
 using Finance.Common.Results;
 using Finance.Common.Validation;
 using Finance.Common.Workflow;
+using Finance.Country.Abstractions;
 using Finance.Infrastructure.Audit.Interfaces;
 using Finance.Infrastructure.Audit.Models;
 using Finance.Infrastructure.Sequences.Interfaces;
@@ -89,10 +90,12 @@ public sealed class JournalEntryServiceTestHarness
     /// so the create/post paths exercise live double-entry rules.
     /// </summary>
     /// <param name="db">The SQLite-backed journal context.</param>
+    /// <param name="country">The country strategy, by default the fake without currency rules.</param>
     /// <returns>A wired harness.</returns>
-    public static JournalEntryServiceTestHarness Build(JournalDbContext db)
+    public static JournalEntryServiceTestHarness Build(JournalDbContext db, ICountryStrategy? country = null)
     {
         ArgumentNullException.ThrowIfNull(db);
+        country ??= new FakeCountryStrategy([]);
 
         List<AuditEntry> recordedAudits = [];
         List<object> publishedEvents = [];
@@ -107,7 +110,7 @@ public sealed class JournalEntryServiceTestHarness
             new ValidationChain<JournalEntryValidationContext>(
             [
                 new BalanceValidator(),
-                new LineBaseAmountValidator(),
+                new LineBaseAmountValidator(country),
                 new AccountPostabilityValidator(referenceData),
                 new LineCurrencyValidator(referenceData)
             ]));
@@ -121,7 +124,7 @@ public sealed class JournalEntryServiceTestHarness
 
         JournalEntryServiceTestHarness harness = BuildWithDependencies(
             db, mapper, validator, workflow, periodGuardMock.Object, referenceData, periodGuardMock, recordedAudits,
-            publishedEvents);
+            publishedEvents, country);
 
         return harness;
     }
@@ -141,6 +144,7 @@ public sealed class JournalEntryServiceTestHarness
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(periodGuard);
+        ICountryStrategy country = new FakeCountryStrategy([]);
 
         List<AuditEntry> recordedAudits = [];
         List<object> publishedEvents = [];
@@ -155,7 +159,7 @@ public sealed class JournalEntryServiceTestHarness
             new ValidationChain<JournalEntryValidationContext>(
             [
                 new BalanceValidator(),
-                new LineBaseAmountValidator(),
+                new LineBaseAmountValidator(country),
                 new AccountPostabilityValidator(referenceData),
                 new LineCurrencyValidator(referenceData)
             ]));
@@ -165,7 +169,7 @@ public sealed class JournalEntryServiceTestHarness
 
         return BuildWithDependencies(
             db, mapper, validator, workflow, periodGuard, referenceData, periodGuardMock, recordedAudits,
-            publishedEvents);
+            publishedEvents, country);
     }
 
     private static JournalEntryServiceTestHarness BuildWithDependencies(
@@ -177,7 +181,8 @@ public sealed class JournalEntryServiceTestHarness
         FakeReferenceDataReader referenceData,
         Mock<IPostingPeriodGuard> periodGuardMock,
         List<AuditEntry> recordedAudits,
-        List<object> publishedEvents)
+        List<object> publishedEvents,
+        ICountryStrategy country)
     {
         Mock<ISequenceGenerator> sequenceMock = new();
         int counter = 0;
@@ -215,7 +220,8 @@ public sealed class JournalEntryServiceTestHarness
             sequenceMock.Object,
             auditMock.Object,
             publishMock.Object,
-            new StubCurrentUserAccessor());
+            new StubCurrentUserAccessor(),
+            country);
 
         return new JournalEntryServiceTestHarness(
             db,

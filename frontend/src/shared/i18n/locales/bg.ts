@@ -34,7 +34,8 @@ export const bg = {
     back: 'Назад',
     reason: 'Причина',
     reasonRequired: 'Причината е задължителна.',
-    reasonTooLong: 'Причината трябва да е до 500 символа.'
+    reasonTooLong: 'Причината трябва да е до 500 символа.',
+    fixedRateHint: 'Официален курс: 1 EUR = 1.95583 BGN. Задава се автоматично и не може да се променя.'
   },
   filter: {
     searchPlaceholder: 'Търсене…'
@@ -162,6 +163,7 @@ export const bg = {
     counterparty: 'Контрагент',
     counterpartyPlaceholder: 'Идентификатор на контрагент',
     currency: 'Валута',
+    exchangeRate: 'Курс',
     issueDate: 'Дата на издаване',
     dueDate: 'Падеж',
     status: 'Статус',
@@ -218,6 +220,8 @@ export const bg = {
       documentTypeRequired: 'Изберете тип документ.',
       counterpartyRequired: 'Контрагентът е задължителен.',
       currencyRequired: 'Изберете 3-буквен код на валута.',
+      exchangeRatePositive: 'Курсът трябва да е по-голям от нула.',
+      exchangeRateScale: 'Курсът може да има най-много шест знака след десетичната запетая.',
       issueDateRequired: 'Датата на издаване е задължителна.',
       dueDateRequired: 'Падежът е задължителен.',
       dueDateBeforeIssue: 'Падежът трябва да е на или след датата на издаване.',
@@ -254,7 +258,6 @@ export const bg = {
     baseCurrency: 'Базова валута',
     baseAmount: 'Сума в базова валута',
     baseAmountPreview: 'Само предварителен изглед — сървърът изчислява окончателната сума в базова валута при запис.',
-    rateEqualsOneHint: 'Плащането е в базовата валута {{currency}}, затова се очаква курс точно 1.000000. Сървърът има последната дума.',
     settlementAccount: 'Каса / банкова сметка',
     paymentDate: 'Дата на плащане',
     bankReference: 'Банково основание',
@@ -518,6 +521,7 @@ export const bg = {
     applyTitle: 'Прилагане на правило за осчетоводяване',
     applyHint: 'Прилагането създава счетоводен запис от правилото и сумите по-долу. Когато „Осчетоводи веднага" е изключено, записът се създава като чернова за по-късно осчетоводяване.',
     currency: 'Валута',
+    exchangeRate: 'Курс',
     entryDate: 'Дата на записа',
     postImmediately: 'Осчетоводи веднага',
     resultHeading: 'Получен счетоводен запис',
@@ -541,7 +545,9 @@ export const bg = {
       accountTooLong: 'Кодът на сметка трябва да е до 20 символа.',
       currencyRequired: 'Изберете валута.',
       entryDateRequired: 'Датата на записа е задължителна.',
-      amountNonNegative: 'Сумите не могат да бъдат отрицателни.'
+      amountNonNegative: 'Сумите не могат да бъдат отрицателни.',
+      exchangeRatePositive: 'Курсът трябва да е по-голям от нула.',
+      exchangeRateScale: 'Курсът може да има най-много шест знака след десетичната запетая.'
     }
   },
   currencies: {
@@ -624,6 +630,8 @@ export const bg = {
     UNAUTHORIZED: 'Сесията ви изтече. Моля, влезте отново.',
     Unauthorized: 'Сесията ви изтече. Моля, влезте отново.',
     CONCURRENT_MODIFICATION: 'Записът е променен от друг потребител. Презаредете и опитайте отново.',
+    CURRENCY_NOT_ALLOWED: 'Левът (BGN) се приема само за документи с дата преди 1 януари 2026 г. и за плащания по фактури в левове.',
+    EXCHANGE_RATE_REQUIRED: 'Документ в чужда валута изисква обменен курс.',
     PAGE_SIZE_TOO_LARGE: 'Заявеният размер на страницата е твърде голям.',
     INVALID_ACCOUNT_ID: 'Идентификаторът на сметката е невалиден.',
     INVALID_FILTER_FIELD: 'Това поле не може да се филтрира.',

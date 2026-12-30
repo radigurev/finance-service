@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 2 — `BaseEntityService<TContext>`, `SearchableServiceBase<TEntity, TDto, TContext>`, `PrimaryFlagHelper`, and the `WorkflowEngine<T>` (SDD-INFRA-008) ship in `Finance.Infrastructure.Services`; `BaseApiController` + `IErrorCodeToStatusMap` ship in `Finance.Infrastructure.Web` (SDD-INFRA-001). The Batch-1 `Result` / `Result<T>` outcome types remain in `Finance.Common/Results`.)
 > Owner: Platform
-> Last updated: 2026-05-30
+> Last updated: 2026-12-30
 > Category: Infrastructure
 > Related: SDD-INFRA-001, SDD-INFRA-005, SDD-INFRA-007, SDD-INFRA-008, SDD-ACCT-001
 > Mirrors: Warehouse `Warehouse.Infrastructure.Services` (`BaseEntityService`, `PrimaryFlagHelper`, `SearchableServiceBase`)
@@ -136,7 +136,7 @@ This spec defines the mapping, not the codes. All error-code constants live in `
 | Class | Constants |
 |---|---|
 | `AccountErrorCodes` (exists) | domain codes for Chart of Accounts |
-| `CommonErrorCodes` | `GENERIC_ERROR`, `VALIDATION_FAILED`, `CONCURRENT_MODIFICATION` (single source) |
+| `CommonErrorCodes` | `GENERIC_ERROR`, `VALIDATION_FAILED`, `CONCURRENT_MODIFICATION` (single source), `CURRENCY_NOT_ALLOWED`, `EXCHANGE_RATE_REQUIRED` |
 | `AuthErrorCodes` | `MISSING_TOKEN`, `INVALID_TOKEN`, `INSUFFICIENT_PERMISSIONS` |
 | `FilterErrorCodes` | `INVALID_FILTER_FIELD`, `INVALID_SORT_FIELD`, `INVALID_OPERATOR`, `INVALID_FILTER_VALUE`, `PAGE_SIZE_TOO_LARGE` |
 | `SequenceErrorCodes` | `UNKNOWN_SEQUENCE_KEY`, `SEQUENCE_GAP_DETECTED` |
@@ -151,6 +151,8 @@ Domain-specific codes (`InvoiceErrorCodes`, …) are added by their owning micro
 ## 5. Versioning Notes
 
 v1 is the surface above. Adding a helper method is additive. Changing the signature of an existing helper is a breaking change and requires bumping the `Finance.Infrastructure` package major version.
+
+- **CHG-FEAT-001 (2026-12-30), non-breaking.** `CommonErrorCodes` has two more codes, `CURRENCY_NOT_ALLOWED` and `EXCHANGE_RATE_REQUIRED`.
 
 ## 6. Test Plan
 

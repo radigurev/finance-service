@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { toBase } from '@/shared/utils/currency';
 
 /** Rounds to two-decimal money precision so floating drift does not break the balance check. */
 function roundMoney(value: number): number {
@@ -59,12 +60,9 @@ export const journalFormSchema = z
     lines: z.array(journalLineSchema).min(2, 'journal.validation.minTwoLines')
   })
   .superRefine((form, ctx) => {
-    const totalBaseDebit = roundMoney(
-      form.lines.reduce((sum, line) => sum + baseAmount(line.debitAmount, line.exchangeRate), 0)
-    );
-    const totalBaseCredit = roundMoney(
-      form.lines.reduce((sum, line) => sum + baseAmount(line.creditAmount, line.exchangeRate), 0)
-    );
+    const lines = withBaseAmounts(form.lines);
+    const totalBaseDebit = roundMoney(lines.reduce((sum, line) => sum + line.baseDebitAmount, 0));
+    const totalBaseCredit = roundMoney(lines.reduce((sum, line) => sum + line.baseCreditAmount, 0));
     if (totalBaseDebit !== totalBaseCredit) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -74,9 +72,51 @@ export const journalFormSchema = z
     }
   });
 
-/** Computes the base-currency equivalent of a transactional amount at a rate, to money precision. */
-export function baseAmount(amount: number, exchangeRate: number): number {
-  return roundMoney(amount * exchangeRate);
+/** The fields of a line that decide its base-currency amounts. */
+type ConvertibleLine = Pick<
+  z.infer<typeof journalLineSchema>,
+  'currencyCode' | 'exchangeRate' | 'debitAmount' | 'creditAmount'
+>;
+
+/**
+ * Adds the base-currency amounts to the lines. When one currency balances, the cents left by the
+ * rounding go one each on the side with more lines, largest first, as the server does.
+ */
+export function withBaseAmounts<T extends ConvertibleLine>(
+  lines: T[]
+): (T & { baseDebitAmount: number; baseCreditAmount: number })[] {
+  const converted = lines.map((line) => {
+    const rate = Number(line.exchangeRate) || 0;
+    return {
+      ...line,
+      baseDebitAmount: toBase(Number(line.debitAmount) || 0, line.currencyCode, rate),
+      baseCreditAmount: toBase(Number(line.creditAmount) || 0, line.currencyCode, rate)
+    };
+  });
+
+  const sum = (pick: (line: (typeof converted)[number]) => number): number =>
+    roundMoney(converted.reduce((total, line) => total + (Number(pick(line)) || 0), 0));
+  const isOneCurrency = lines.every((line) => line.currencyCode === lines[0].currencyCode);
+  if (!isOneCurrency || sum((line) => line.debitAmount) !== sum((line) => line.creditAmount)) {
+    return converted;
+  }
+
+  const debits = converted.filter((line) => line.debitAmount > 0);
+  const credits = converted.filter((line) => line.creditAmount > 0);
+  const takesDebits = debits.length > credits.length;
+  const side = takesDebits ? debits : credits;
+  side.sort((a, b) => b.debitAmount + b.creditAmount - (a.debitAmount + a.creditAmount));
+
+  const leftover = sum((line) => line.baseDebitAmount) - sum((line) => line.baseCreditAmount);
+  const cent = Math.sign(leftover) / 100;
+  for (const line of side.slice(0, Math.round(Math.abs(leftover) * 100))) {
+    if (takesDebits) {
+      line.baseDebitAmount = roundMoney(line.baseDebitAmount - cent);
+    } else {
+      line.baseCreditAmount = roundMoney(line.baseCreditAmount + cent);
+    }
+  }
+  return converted;
 }
 
 /** The form's value shape. */

@@ -78,7 +78,7 @@ public sealed class InvoiceConfirmedEventConsumerTests
             net: 100.00m,
             tax: 20.00m,
             gross: 120.00m,
-            currencyCode: "BGN");
+            currencyCode: "BGN") with { BookingExchangeRate = 0.511292m };
         ApplyPostingRuleRequest? captured = null;
         _postingEngine
             .Setup(e => e.ApplyAsync(It.IsAny<ApplyPostingRuleRequest>(), It.IsAny<CancellationToken>()))
@@ -99,6 +99,7 @@ public sealed class InvoiceConfirmedEventConsumerTests
             Assert.That(captured.Amounts[PostingAmountSource.Tax], Is.EqualTo(20.00m));
             Assert.That(captured.Amounts[PostingAmountSource.Gross], Is.EqualTo(120.00m));
             Assert.That(captured.CurrencyCode, Is.EqualTo("BGN"));
+            Assert.That(captured.ExchangeRate, Is.EqualTo(0.511292m));
             Assert.That(captured.EntryDate, Is.EqualTo(IssueDate));
             Assert.That(published.InvoiceId, Is.EqualTo(invoiceId));
             Assert.That(published.JournalEntryId, Is.EqualTo(journalEntryId));

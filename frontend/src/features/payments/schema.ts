@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { toBase } from '@/shared/utils/currency';
 import { PaymentDocumentType, PaymentMethod, type AllocatePaymentItem } from './types';
 
 /**
@@ -50,12 +51,16 @@ export function roundMoney(value: number): number {
 }
 
 /**
- * Client PREVIEW of `baseAmount = round(amount × exchangeRate, 2)` (§2.3, §3.4). Feedback only: the
+ * Client PREVIEW of `baseAmount`, converted like the server (§2.3, §3.4). Feedback only: the
  * country strategy owns the rounding server-side, the persisted `PaymentDto.baseAmount` is
  * authoritative and is re-displayed after save, and this preview MUST NOT block submission.
  */
-export function previewBaseAmount(amount: number, exchangeRate: number): number {
-  return roundMoney((Number(amount) || 0) * (Number(exchangeRate) || 0));
+export function previewBaseAmount(
+  amount: number,
+  currencyCode: string,
+  exchangeRate: number
+): number {
+  return toBase(Number(amount) || 0, currencyCode, Number(exchangeRate) || 0);
 }
 
 /** Today as a `yyyy-MM-dd` calendar date, used for the whole-day "not in the future" comparisons. */

@@ -6,8 +6,7 @@ namespace Finance.ServiceModel.Posting;
 /// Request body for applying a named posting rule to a caller-supplied amount context (SDD-FIN-006 §2.5).
 /// The engine resolves the active rule, materializes balanced debit/credit lines by mapping each line's
 /// <see cref="PostingAmountSource"/> to <see cref="Amounts"/>, and delegates posting to the journal-entry
-/// service. v1 SHOULD supply a base-currency context (<see cref="CurrencyCode"/> equal to the country's
-/// base currency); multi-currency contexts are deferred to SDD-FIN-005.
+/// service. The amounts are converted to the base currency at <see cref="ExchangeRate"/>.
 /// </summary>
 public sealed record ApplyPostingRuleRequest
 {
@@ -19,6 +18,9 @@ public sealed record ApplyPostingRuleRequest
 
     /// <summary>The ISO 4217 alphabetic currency code of the supplied amounts.</summary>
     public required string CurrencyCode { get; init; }
+
+    /// <summary>Base currency for one unit of <see cref="CurrencyCode"/>; required for a foreign currency without a fixed rate.</summary>
+    public decimal? ExchangeRate { get; init; }
 
     /// <summary>The accounting date of the resulting entry (used for period assignment).</summary>
     public required DateTimeOffset EntryDate { get; init; }

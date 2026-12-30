@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Dialog,
@@ -17,6 +17,7 @@ import { AppButton, AppTextField, CodeText, MoneyText, StatusDot } from '@/compo
 import { FormField } from '@/components/molecules';
 import { useNomenclature } from '@/shared/hooks/useNomenclature';
 import { serifFamily } from '@/shared/theme';
+import { BASE_CURRENCY, fixedRate } from '@/shared/utils/currency';
 import { usePostingRuleMutations } from '@/features/postingRules/usePostingRuleMutations';
 import {
   applyPostingRuleFormSchema,
@@ -35,9 +36,6 @@ interface ApplyPostingRuleDialogProps {
   onClose: () => void;
 }
 
-/** The default base currency context (BGN) per SDD-FIN-006 §2.5. */
-const DEFAULT_CURRENCY = 'BGN';
-
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -47,7 +45,8 @@ function createDefaults(): ApplyPostingRuleFormValues {
     net: 0,
     tax: 0,
     gross: 0,
-    currencyCode: DEFAULT_CURRENCY,
+    currencyCode: BASE_CURRENCY,
+    exchangeRate: 1,
     entryDate: todayIso(),
     postImmediately: true
   };
@@ -65,8 +64,8 @@ function statusTone(status: JournalEntryStatus): 'positive' | 'neutral' | 'warni
 
 /**
  * Applies a posting rule to a caller-supplied amount context (SDD-FIN-006 §2.3, §2.5). The caller
- * enters the named amounts (Net / Tax / Gross), a currency (default BGN), an entry date (default
- * today), and whether to post the resulting entry immediately. Submitting calls `POST /posting/apply`,
+ * enters the named amounts (Net / Tax / Gross), a currency (default EUR) with its rate, an entry
+ * date (default today), and whether to post the resulting entry immediately. Submitting calls `POST /posting/apply`,
  * which CREATES A JOURNAL ENTRY — a Draft when post-immediately is off, or a posted entry when on
  * (there is no non-persisting preview). On success the resulting entry's summary (number, status, and
  * its balanced lines) is shown in a result panel. All API failures surface through the mutation hook's
@@ -84,11 +83,15 @@ export function ApplyPostingRuleDialog({ rule, onClose }: ApplyPostingRuleDialog
     control,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors }
   } = useForm<ApplyPostingRuleFormValues>({
     resolver: zodResolver(applyPostingRuleFormSchema),
     defaultValues: createDefaults()
   });
+
+  const watchedCurrency = useWatch({ control, name: 'currencyCode' });
+  const isRateFixed: boolean = fixedRate(watchedCurrency) !== null;
 
   useEffect(() => {
     if (open) {
@@ -109,6 +112,7 @@ export function ApplyPostingRuleDialog({ rule, onClose }: ApplyPostingRuleDialog
         [String(PostingAmountSource.Gross)]: values.gross
       },
       currencyCode: values.currencyCode.trim().toUpperCase(),
+      exchangeRate: values.exchangeRate,
       entryDate: new Date(values.entryDate).toISOString(),
       postImmediately: values.postImmediately
     });
@@ -189,7 +193,12 @@ export function ApplyPostingRuleDialog({ rule, onClose }: ApplyPostingRuleDialog
                         select
                         value={field.value}
                         error={Boolean(errors.currencyCode)}
-                        onChange={(e) => field.onChange(e.target.value)}
+                        onChange={(e) => {
+                          field.onChange(e.target.value);
+                          setValue('exchangeRate', fixedRate(e.target.value) ?? 0, {
+                            shouldValidate: true
+                          });
+                        }}
                       >
                         {currencies.map((c) => (
                           <MenuItem key={c.code} value={c.code}>
@@ -197,6 +206,28 @@ export function ApplyPostingRuleDialog({ rule, onClose }: ApplyPostingRuleDialog
                           </MenuItem>
                         ))}
                       </AppTextField>
+                    </FormField>
+                  )}
+                />
+              </Box>
+              <Box sx={{ flex: '0 0 150px' }}>
+                <Controller
+                  name="exchangeRate"
+                  control={control}
+                  render={({ field }) => (
+                    <FormField
+                      label={t('postingRules.exchangeRate')}
+                      required
+                      error={fieldError(errors.exchangeRate?.message)}
+                    >
+                      <AppTextField
+                        type="number"
+                        value={field.value}
+                        disabled={isRateFixed}
+                        error={Boolean(errors.exchangeRate)}
+                        onChange={(e) => field.onChange(Number(e.target.value))}
+                        inputProps={{ min: 0, step: '0.000001' }}
+                      />
                     </FormField>
                   )}
                 />
@@ -222,6 +253,12 @@ export function ApplyPostingRuleDialog({ rule, onClose }: ApplyPostingRuleDialog
                 />
               </Box>
             </Box>
+
+            {isRateFixed && watchedCurrency !== BASE_CURRENCY ? (
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                {t('common.fixedRateHint')}
+              </Typography>
+            ) : null}
 
             <Controller
               name="postImmediately"

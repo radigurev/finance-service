@@ -63,7 +63,7 @@ public sealed class InvoiceOpenItem
     public decimal GrossTotal { get; set; }
 
     /// <summary>
-    /// The exchange rate the invoice FROZE at creation. One of the two inputs to the realized-FX difference
+    /// The exchange rate the invoice FROZE at confirm. One of the two inputs to the realized-FX difference
     /// (SDD-PAY-002 §2.9); the other is the payment's own frozen rate. Never a journal-entry line rate.
     /// </summary>
     public decimal BookingExchangeRate { get; set; }

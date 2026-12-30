@@ -20,11 +20,12 @@ import { FormField } from '@/components/molecules';
 import { useNomenclature } from '@/shared/hooks/useNomenclature';
 import { useLayoutStore } from '@/shared/stores/layout';
 import { serifFamily } from '@/shared/theme';
+import { BASE_CURRENCY, fixedRate } from '@/shared/utils/currency';
 import { searchAccounts } from '@/features/accounts/api';
 import { useJournalMutations } from '@/features/journal/useJournalMutations';
 import {
-  baseAmount,
   journalFormSchema,
+  withBaseAmounts,
   type JournalFormValues
 } from '@/features/journal/schema';
 import type { JournalEntryDto, JournalEntryLineRequest } from '@/features/journal/types';
@@ -58,16 +59,18 @@ function createDefaults(): JournalFormValues {
   };
 }
 
-/** Maps a form line to the wire request, pre-computing the base-currency amounts. */
-function toLineRequest(line: JournalFormValues['lines'][number]): JournalEntryLineRequest {
+/** Maps a converted form line to the wire request. */
+function toLineRequest(
+  line: JournalFormValues['lines'][number] & { baseDebitAmount: number; baseCreditAmount: number }
+): JournalEntryLineRequest {
   return {
     accountId: line.accountId,
     currencyCode: line.currencyCode,
     exchangeRate: line.exchangeRate,
     debitAmount: line.debitAmount,
     creditAmount: line.creditAmount,
-    baseDebitAmount: baseAmount(line.debitAmount, line.exchangeRate),
-    baseCreditAmount: baseAmount(line.creditAmount, line.exchangeRate),
+    baseDebitAmount: line.baseDebitAmount,
+    baseCreditAmount: line.baseCreditAmount,
     description: line.description?.trim() ? line.description.trim() : null
   };
 }
@@ -108,6 +111,7 @@ export function JournalEntryFormDialog({
     control,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors }
   } = useForm<JournalFormValues>({
@@ -130,7 +134,7 @@ export function JournalEntryFormDialog({
             lines: entry.lines.map((line) => ({
               accountId: line.accountId,
               currencyCode: line.currencyCode,
-              exchangeRate: line.exchangeRate,
+              exchangeRate: fixedRate(line.currencyCode) ?? line.exchangeRate,
               debitAmount: line.debitAmount,
               creditAmount: line.creditAmount,
               description: line.description ?? ''
@@ -141,19 +145,15 @@ export function JournalEntryFormDialog({
   }, [open, entry, reset]);
 
   const watchedLines = watch('lines');
-  const totalBaseDebit = (watchedLines ?? []).reduce(
-    (sum, line) => sum + baseAmount(Number(line.debitAmount) || 0, Number(line.exchangeRate) || 0),
-    0
-  );
-  const totalBaseCredit = (watchedLines ?? []).reduce(
-    (sum, line) => sum + baseAmount(Number(line.creditAmount) || 0, Number(line.exchangeRate) || 0),
-    0
-  );
+  const lineCurrency = (index: number): string => watchedLines?.[index]?.currencyCode ?? '';
+  const convertedLines = withBaseAmounts(watchedLines ?? []);
+  const totalBaseDebit = convertedLines.reduce((sum, line) => sum + line.baseDebitAmount, 0);
+  const totalBaseCredit = convertedLines.reduce((sum, line) => sum + line.baseCreditAmount, 0);
   const difference = Math.round((totalBaseDebit - totalBaseCredit) * 100) / 100;
   const isBalanced = difference === 0 && totalBaseDebit > 0;
 
   async function onSubmit(values: JournalFormValues) {
-    const lines = values.lines.map(toLineRequest);
+    const lines = withBaseAmounts(values.lines).map(toLineRequest);
 
     if (isEdit && entry) {
       const result = await update({
@@ -301,7 +301,14 @@ export function JournalEntryFormDialog({
                               select
                               value={field.value}
                               error={Boolean(errors.lines?.[index]?.currencyCode)}
-                              onChange={(e) => field.onChange(e.target.value)}
+                              onChange={(e) => {
+                                field.onChange(e.target.value);
+                                setValue(
+                                  `lines.${index}.exchangeRate`,
+                                  fixedRate(e.target.value) ?? 0,
+                                  { shouldValidate: true }
+                                );
+                              }}
                             >
                               {currencies.map((c) => (
                                 <MenuItem key={c.code} value={c.code}>
@@ -369,6 +376,7 @@ export function JournalEntryFormDialog({
                             <AppTextField
                               type="number"
                               value={field.value}
+                              disabled={fixedRate(lineCurrency(index)) !== null}
                               error={Boolean(errors.lines?.[index]?.exchangeRate)}
                               onChange={(e) => field.onChange(Number(e.target.value))}
                               inputProps={{ min: 0, step: '0.000001' }}
@@ -389,6 +397,15 @@ export function JournalEntryFormDialog({
                         <DeleteOutlineIcon fontSize="small" />
                       </IconButton>
                     </Box>
+
+                    {fixedRate(lineCurrency(index)) !== null && lineCurrency(index) !== BASE_CURRENCY ? (
+                      <Typography
+                        variant="caption"
+                        sx={{ flex: '1 1 100%', color: 'text.secondary' }}
+                      >
+                        {t('common.fixedRateHint')}
+                      </Typography>
+                    ) : null}
                   </Box>
                 ))}
               </Stack>

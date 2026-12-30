@@ -23,7 +23,7 @@ namespace Finance.Journal.API.Tests.Fixtures;
 public sealed class PostingEngineTestHarness
 {
     /// <summary>The base currency supplied by the wired Bulgaria strategy.</summary>
-    public const string BaseCurrencyCode = "BGN";
+    public const string BaseCurrencyCode = "EUR";
 
     private PostingEngineTestHarness(
         JournalDbContext db,

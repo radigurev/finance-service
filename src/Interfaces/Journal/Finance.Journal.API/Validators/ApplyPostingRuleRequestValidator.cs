@@ -1,4 +1,5 @@
 using Finance.Common.ErrorCodes;
+using Finance.Country.Abstractions;
 using Finance.ServiceModel.Posting;
 using FluentValidation;
 
@@ -13,8 +14,11 @@ namespace Finance.Journal.API.Validators;
 public sealed class ApplyPostingRuleRequestValidator : AbstractValidator<ApplyPostingRuleRequest>
 {
     /// <summary>Configures the apply-request shape rules.</summary>
-    public ApplyPostingRuleRequestValidator()
+    /// <param name="country">The country strategy owning the currency rules.</param>
+    public ApplyPostingRuleRequestValidator(ICountryStrategy country)
     {
+        ArgumentNullException.ThrowIfNull(country);
+
         RuleFor(request => request.RuleKey)
             .NotEmpty()
             .WithErrorCode(PostingErrorCodes.INVALID_POSTING_RULE_KEY);
@@ -25,7 +29,9 @@ public sealed class ApplyPostingRuleRequestValidator : AbstractValidator<ApplyPo
 
         RuleFor(request => request.CurrencyCode)
             .NotEmpty().WithErrorCode(JournalErrorCodes.INVALID_LINE_CURRENCY)
-            .Length(3).WithErrorCode(JournalErrorCodes.INVALID_LINE_CURRENCY);
+            .Length(3).WithErrorCode(JournalErrorCodes.INVALID_LINE_CURRENCY)
+            .Must((request, currencyCode) => country.IsCurrencyAllowed(currencyCode, request.EntryDate))
+            .WithErrorCode(CommonErrorCodes.CURRENCY_NOT_ALLOWED);
 
         RuleFor(request => request.EntryDate)
             .Must(date => date != default)

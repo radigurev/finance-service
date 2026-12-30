@@ -6,7 +6,7 @@ namespace Finance.Country.BG;
 
 /// <summary>
 /// The Bulgarian <see cref="ICountryStrategy"/> (SDD-CTRY-001 §2.4): <c>CountryCode = "BG"</c>,
-/// <c>BaseCurrencyCode = "BGN"</c>, and a small handful of НСС-flavoured default posting-rule templates.
+/// <c>BaseCurrencyCode = "EUR"</c>, and a small handful of НСС-flavoured default posting-rule templates.
 /// Stateless and pure (Strategy pattern, plain DI; no factory/resolver in v1).
 /// <para><b>SAMPLE / SEED DATA — pending accountant sign-off.</b> The posting-rule templates below
 /// (and the exact НСС account codes 411/701/4532/601/4531/401/503) are an illustrative starting point,
@@ -17,8 +17,14 @@ namespace Finance.Country.BG;
 public sealed class BulgariaStrategy : ICountryStrategy
 {
     private const string Bg = "BG";
+    private const string Euro = "EUR";
+    private const string Lev = "BGN";
+    private const decimal LevPerEuro = 1.95583m;
+    private const decimal EuroPerLev = 0.511292m;
     private const int TaxDecimals = 2;
     private const int NumberPadding = 6;
+
+    private static readonly DateTime EuroIntroduction = new(2026, 1, 1);
 
     private static readonly IReadOnlyList<PostingRuleTemplate> DefaultRules = BuildDefaultRules();
 
@@ -30,7 +36,7 @@ public sealed class BulgariaStrategy : ICountryStrategy
     public string CountryCode => Bg;
 
     /// <inheritdoc />
-    public string BaseCurrencyCode => "BGN";
+    public string BaseCurrencyCode => Euro;
 
     /// <inheritdoc />
     public decimal StandardTaxRate => StandardRate;
@@ -73,6 +79,38 @@ public sealed class BulgariaStrategy : ICountryStrategy
     public string GenerateDocumentNumber(PaymentDocumentType documentType, long sequenceValue)
     {
         return Format(PrefixFor(documentType), sequenceValue);
+    }
+
+    /// <inheritdoc />
+    public decimal ConvertToBase(decimal amount, string currencyCode, decimal exchangeRate)
+    {
+        if (IsCurrency(currencyCode, Euro))
+        {
+            return ApplyTaxRounding(amount);
+        }
+
+        return IsCurrency(currencyCode, Lev)
+            ? ApplyTaxRounding(amount / LevPerEuro)
+            : ApplyTaxRounding(amount * exchangeRate);
+    }
+
+    /// <inheritdoc />
+    public decimal? FixedExchangeRate(string currencyCode)
+    {
+        return IsCurrency(currencyCode, Lev) ? EuroPerLev : null;
+    }
+
+    /// <inheritdoc />
+    public bool IsCurrencyAllowed(string currencyCode, DateTimeOffset documentDate, DateTimeOffset? storedDate = null)
+    {
+        return !IsCurrency(currencyCode, Lev)
+            || documentDate.Date < EuroIntroduction
+            || storedDate?.Date >= EuroIntroduction;
+    }
+
+    private static bool IsCurrency(string currencyCode, string expected)
+    {
+        return string.Equals(currencyCode, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Format(string prefix, long sequenceValue)

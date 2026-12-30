@@ -17,6 +17,7 @@ import { FormField } from '@/components/molecules';
 import { useNomenclature } from '@/shared/hooks/useNomenclature';
 import { useLayoutStore } from '@/shared/stores/layout';
 import { serifFamily } from '@/shared/theme';
+import { BASE_CURRENCY, fixedRate } from '@/shared/utils/currency';
 import { MAX_PAGE_SIZE } from '@/shared/api/paging';
 import { searchAccounts } from '@/features/accounts/api';
 import { usePaymentMutations } from '@/features/payments/usePaymentMutations';
@@ -85,10 +86,8 @@ function createDefaults(): PaymentFormValues {
  *   is impossible in v1; a wrong pick is caught by `PAYMENT_SETTLEMENT_ACCOUNT_NOT_FOUND` /
  *   `_INACTIVE` at create or confirm (§1.6 gap 2).
  *
- * The rate-equals-one rule is a SOFT hint, never a blocking client rule: the base currency is not
- * readable before a payment exists, so `INVALID_PAYMENT_EXCHANGE_RATE` from the server is the
- * authority (§1.6 gap 3, §3.4). All API failures surface through the mutation hook's
- * `notification.error(getApiErrorMessage(...))`.
+ * The rate of EUR and BGN is fixed and read-only, every other rate is typed (§1.6 gap 3, §3.4). All
+ * API failures surface through the mutation hook's `notification.error(getApiErrorMessage(...))`.
  */
 export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFormDialogProps) {
   const { t } = useTranslation();
@@ -101,6 +100,7 @@ export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFo
     control,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors }
   } = useForm<PaymentFormValues>({
     resolver: zodResolver(paymentFormSchema),
@@ -128,7 +128,7 @@ export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFo
             counterpartyId: payment.counterpartyId,
             currencyCode: payment.currencyCode,
             amount: payment.amount,
-            exchangeRate: payment.exchangeRate,
+            exchangeRate: fixedRate(payment.currencyCode) ?? payment.exchangeRate,
             settlementAccountId: payment.settlementAccountId,
             paymentDate: payment.paymentDate.slice(0, 10),
             bankReference: payment.bankReference ?? ''
@@ -143,20 +143,11 @@ export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFo
   const watchedCurrency = useWatch({ control, name: 'currencyCode' });
 
   const preview: number = useMemo(
-    () => previewBaseAmount(Number(watchedAmount), Number(watchedRate)),
-    [watchedAmount, watchedRate]
+    () => previewBaseAmount(Number(watchedAmount), watchedCurrency, Number(watchedRate)),
+    [watchedAmount, watchedCurrency, watchedRate]
   );
 
-  /**
-   * The base currency is only ever exposed ON A RESPONSE, so it is known in edit mode only. When it
-   * is known and the payment is in base currency, a rate other than exactly one gets a quiet hint —
-   * never a blocking error (§1.6 gap 3).
-   */
-  const knownBaseCurrency: string | null = payment?.baseCurrencyCode ?? null;
-  const showRateHint: boolean =
-    knownBaseCurrency !== null &&
-    watchedCurrency === knownBaseCurrency &&
-    Number(watchedRate) !== 1;
+  const isRateFixed: boolean = fixedRate(watchedCurrency) !== null;
 
   /**
    * The currency options, guaranteeing the payment's OWN currency is selectable even when the
@@ -354,7 +345,12 @@ export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFo
                         select
                         value={field.value}
                         error={Boolean(errors.currencyCode)}
-                        onChange={(e) => field.onChange(e.target.value)}
+                        onChange={(e) => {
+                          field.onChange(e.target.value);
+                          setValue('exchangeRate', fixedRate(e.target.value) ?? 0, {
+                            shouldValidate: true
+                          });
+                        }}
                       >
                         {currencyOptions.map((code) => (
                           <MenuItem key={code} value={code}>
@@ -402,6 +398,7 @@ export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFo
                       <AppTextField
                         type="number"
                         value={field.value}
+                        disabled={isRateFixed}
                         error={Boolean(errors.exchangeRate)}
                         onChange={(e) => field.onChange(Number(e.target.value))}
                         inputProps={{ min: 0, step: '0.000001' }}
@@ -433,9 +430,9 @@ export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFo
               </Box>
             </Box>
 
-            {showRateHint ? (
+            {isRateFixed && watchedCurrency !== BASE_CURRENCY ? (
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                {t('payments.rateEqualsOneHint', { currency: knownBaseCurrency ?? '' })}
+                {t('common.fixedRateHint')}
               </Typography>
             ) : null}
 

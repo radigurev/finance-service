@@ -48,7 +48,7 @@ public interface IJournalEntryService
     /// surface passes, writing an audit <c>Create</c> row (SDD-FIN-002 §2.3).
     /// </summary>
     /// <param name="request">The create-draft request.</param>
-    /// <param name="baseCurrencyCode">The base currency frozen on the entry, sourced from configuration.</param>
+    /// <param name="baseCurrencyCode">The base currency frozen on the entry, taken from the country strategy.</param>
     /// <param name="cancellationToken">A token to observe for cancellation.</param>
     /// <returns>A success result carrying the created draft, or a validation failure.</returns>
     Task<Result<JournalEntryDto>> CreateDraftAsync(

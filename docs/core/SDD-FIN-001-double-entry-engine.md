@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 10 — manual journal entries: double-entry invariants + Draft→Posted→Reversed lifecycle. Period-lock guard is an extension seam pending SDD-FIN-004; posting rules (FIN-006) and GL/trial-balance (FIN-003) are deferred.)
 > Owner: Finance
-> Last updated: 2026-06-03
+> Last updated: 2026-12-30
 > Category: Core
 > Service: `Finance.Journal.API` — port **6004**, database `finance_journal`
 > Related: SDD-FIN-002 (Journal Entry lifecycle — the state machine over the `JournalEntry` aggregate this spec defines), SDD-ACCT-001 (accounts are the posting targets), SDD-NOM-001 (currencies + exchange-rate reads), SDD-INFRA-001 (correlation, ProblemDetails, decimal arithmetic), SDD-INFRA-005 (filtering/paging), SDD-INFRA-007 (cross-aggregate validation chain), SDD-INFRA-009 (base service/controller, `Result<T>`), SDD-AUDIT-001 (immutability), SDD-INT-AUTH-001 (RBAC), SDD-FIN-003 (General Ledger & Trial Balance — future), SDD-FIN-005 (Multi-Currency Engine — Currency tables currently owned by SDD-NOM-001), SDD-FIN-006 (Posting Engine + rule-derived lines — future), SDD-CTRY-001 (country strategy — future)
@@ -46,7 +46,7 @@ This spec defines the **invariant layer only**. The lifecycle that moves an entr
   - `EntryNumber` (`string`, nullable until posting) — the gapless document number assigned at posting time by `ISequenceGenerator` (key `JE`, SDD-INFRA-003); NULL while `Draft`. Assignment is owned by SDD-FIN-002.
   - `EntryDate` (`DATETIMEOFFSET`) — the accounting date of the transaction (the date used for period assignment in SDD-FIN-002/FIN-004), distinct from row-creation time.
   - `Description` (`string`) — a human-readable memo.
-  - `BaseCurrencyCode` (`string`, 3-char ISO 4217) — the base currency the entry balances in; sourced from configuration (`Country:BaseCurrency`) at creation and frozen on the entry.
+  - `BaseCurrencyCode` (`string`, 3-char ISO 4217) — the base currency the entry balances in; taken from `ICountryStrategy.BaseCurrencyCode` (SDD-CTRY-001) at creation and frozen on the entry.
   - `Status` (`string` / enum-backed: `Draft`, `Posted`, `Reversed`) — the lifecycle state; transitions owned by SDD-FIN-002.
   - `ReversesEntryId` (`UNIQUEIDENTIFIER?`) — set on a reversal entry, pointing at the original entry it reverses (SDD-FIN-002 §2.5). NULL on ordinary entries.
   - `CorrelationId` (`UNIQUEIDENTIFIER` / `string`) — the ambient correlation id captured at creation (SDD-INFRA-001).
@@ -63,7 +63,7 @@ This spec defines the **invariant layer only**. The lifecycle that moves an entr
   - `DebitAmount` (`DECIMAL(18,2)`) and `CreditAmount` (`DECIMAL(18,2)`) — the transactional amounts; exactly one MUST be non-zero (§2.4). Monetary fields MUST be `decimal` in C# / `DECIMAL(18,2)` in SQL — never `float`/`double` (SDD-FIN-005 / SDD-INFRA-001).
   - `CurrencyCode` (`string`, 3-char ISO 4217) — the line's transactional currency.
   - `ExchangeRate` (`DECIMAL(18,6)`) — the rate from the line currency to the entry's `BaseCurrencyCode`. For a line already in the base currency the rate MUST be `1.000000`.
-  - `BaseDebitAmount` (`DECIMAL(18,2)`) and `BaseCreditAmount` (`DECIMAL(18,2)`) — the base-currency equivalents (`DebitAmount × ExchangeRate` / `CreditAmount × ExchangeRate`, rounded to 2 decimals). The balance check (§2.3) runs on these.
+  - `BaseDebitAmount` (`DECIMAL(18,2)`) and `BaseCreditAmount` (`DECIMAL(18,2)`) — the base-currency equivalents, converted by `ICountryStrategy.ConvertToBase` (SDD-CTRY-001 §2.7). The balance check (§2.3) runs on these.
   - `LineNumber` (`int`) — 1-based ordinal for stable display ordering.
   - `Description` (`string?`) — optional per-line memo.
 - A line MUST belong to exactly one `JournalEntry`.
@@ -94,7 +94,7 @@ This spec defines the **invariant layer only**. The lifecycle that moves an entr
 
 ### 2.7 Multi-currency handling (MUST)
 - A line's `CurrencyCode` MUST be a valid, active currency (SDD-NOM-001). When `CurrencyCode == BaseCurrencyCode`, `ExchangeRate` MUST be exactly `1.000000` and `Base*Amount` MUST equal the transactional amount.
-- When `CurrencyCode != BaseCurrencyCode`, `ExchangeRate` MUST be `> 0` and the `Base*Amount` MUST equal the transactional amount multiplied by the rate, rounded to 2 decimals. A `Base*Amount` that does not reconcile with `transactionalAmount × ExchangeRate` (within the rounding tolerance of half a cent) MUST fail with `INVALID_LINE_BASE_AMOUNT`.
+- When `CurrencyCode != BaseCurrencyCode`, `ExchangeRate` MUST be `> 0`, and for a currency with a fixed rate (BGN) it MUST be exactly that rate. Each `Base*Amount` MUST equal the converted amount or differ from it by one cent, so that lines rounded one by one still balance. A side without an amount keeps `0.00`. Anything else MUST fail with `INVALID_LINE_BASE_AMOUNT`.
 - The engine consumes the rate supplied on the line (manual entries carry an explicit rate). Automatic rate resolution from SDD-NOM-001 / SDD-INT-BNB-001 and FX revaluation are deferred (SDD-FIN-005).
 
 ### 2.8 Validation surface (MUST)
@@ -128,7 +128,7 @@ This spec defines the **invariant layer only**. The lifecycle that moves an entr
 | SUM(base debits) == SUM(base credits), to the cent | chain (computed across all lines) | `UNBALANCED_ENTRY` |
 | Each line's account exists, is active, and is a leaf/postable account | chain (account lookup, SDD-ACCT-001) | `ACCOUNT_NOT_POSTABLE` |
 | Each line's currency exists and is active | chain (currency lookup, SDD-NOM-001) | `INVALID_LINE_CURRENCY` |
-| Each line's `Base*Amount` reconciles with `amount × rate` (±½ cent) | chain (per-line recompute) | `INVALID_LINE_BASE_AMOUNT` |
+| Each line's `Base*Amount` reconciles with the converted amount (exact on a base-currency line, ±1 cent on a foreign line) | chain (per-line recompute) | `INVALID_LINE_BASE_AMOUNT` |
 
 ### 3.3 State-based
 
@@ -149,7 +149,7 @@ All errors are emitted as RFC-7807 ProblemDetails per SDD-INFRA-001: `title` = c
 | `MIN_TWO_LINES_REQUIRED` | 400 | Fewer than 2 lines | Validation (shape) |
 | `ACCOUNT_NOT_POSTABLE` | 409 | Line account missing, inactive, or a header/parent account | Conflict (cross-aggregate) |
 | `INVALID_LINE_CURRENCY` | 400 | Line currency malformed or not an active currency | Validation (shape/chain) |
-| `INVALID_LINE_BASE_AMOUNT` | 400 | Base amount does not reconcile with amount × rate, or rate ≤ 0 on a foreign line | Validation (chain) |
+| `INVALID_LINE_BASE_AMOUNT` | 400 | Base amount does not reconcile with amount × rate, or rate ≤ 0 or not the fixed rate on a foreign line | Validation (chain) |
 | `INVALID_ENTRY_DATE` | 400 | `EntryDate` missing | Validation (shape) |
 
 `ACCOUNT_NOT_POSTABLE` is mapped to **409 Conflict** (suffix family `*_NOT_POSTABLE` is a state conflict, consistent with SDD-ACCT-001's `ACCOUNT_INACTIVE` → 409): the request shape is valid but the referenced account's state forbids posting. All other codes are 400 (shape/validation). The `DefaultErrorCodeToStatusMap` MUST be extended to map `ACCOUNT_NOT_POSTABLE` → 409 (it does not match the default `*_NOT_FOUND` → 404 pattern).
@@ -163,6 +163,7 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 `/api/v1/journal-entries/*` is the v1 surface; the mutating endpoints are defined in SDD-FIN-002.
 
 - **v1 — Initial specification (Batch 10).** Defines the `JournalEntry` + `JournalEntryLine` entities, the double-entry balance invariant (enforced in base currency, to the cent), the per-line debit-XOR-credit and no-zero-amount rules, the minimum-two-lines rule, account postability, and multi-currency line shape. Manual/explicit entries only (caller supplies lines).
+- **CHG-FEAT-001 (2026-12-30), non-breaking.** The base currency is EUR and comes from `ICountryStrategy`. A foreign line is converted by `ConvertToBase`, may be one cent off, and a line in BGN must carry the fixed rate.
 - **Deferred (future versions / specs):** rule-derived lines (SDD-FIN-006); GL aggregation + trial balance (SDD-FIN-003); automatic exchange-rate resolution + FX revaluation (SDD-FIN-005); tax computation/rounding (SDD-CTRY-001); analytic dimensions beyond the account reference.
 - Adding a new optional line field (e.g., a dimension tag) is additive (non-breaking). Changing the balance semantics (e.g., allowing transactional-currency balancing) or removing a field is breaking and requires `/api/v2/` plus a `CHG-ENH-*`.
 
@@ -205,6 +206,8 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 | `Validate_ForeignLine_BaseAmountReconcilesWithAmountTimesRate_Succeeds` | [Unit] |
 | `Validate_ForeignLine_BaseAmountMismatch_ReturnsInvalidLineBaseAmount` | [Unit] |
 | `Validate_ForeignLine_ZeroRate_ReturnsInvalidLineBaseAmount` | [Unit] |
+| `Validate_ForeignLine_OneCentOff_Succeeds` | [Unit] |
+| `Validate_LevLineWithTypedRate_ReturnsInvalidLineBaseAmount` | [Unit] |
 
 ### 6.4 EF mapping & error mapping (Unit)
 
@@ -234,4 +237,4 @@ Constants live in `Finance.Common.ErrorCodes.JournalErrorCodes` (shared with SDD
 ### Open (for the Phase-2 implementator)
 - **Account "postable" determination.** SDD-ACCT-001 exposes `ParentId` and `IsActive` but does not yet expose an explicit `IsHeader` / `IsPostable` flag. The implementator MUST decide whether "non-header" is derived (account has no children) or requires a new SDD-ACCT-001 field. If a new field is needed, raise a `CHG-ENH-*` against SDD-ACCT-001 rather than inferring it silently. Until resolved, "postable = active AND leaf (no children)" is the working definition.
 - **Cross-service account/currency lookup.** The Journal service owns `finance_journal` only; accounts live in `finance_accounts` and currencies in `finance_nomenclature`. Cross-database joins are forbidden (Plan §8). The implementator MUST decide how the postability/currency chain validators obtain account/currency state — a Refit read through the gateway, a locally-cached reference snapshot, or a denormalized reference table fed by the Account/Currency events (SDD-INT-WH / SDD-EVTLOG patterns). This is a design decision shared with SDD-FIN-002 §7.
-- **`INVALID_LINE_BASE_AMOUNT` rounding tolerance.** Working tolerance is ½ cent on the recompute; confirm against `ICountryStrategy.ApplyTaxRounding` semantics when SDD-CTRY-001 lands.
+- **`INVALID_LINE_BASE_AMOUNT` rounding tolerance. Resolved by CHG-FEAT-001:** exact on a base-currency line, one cent on a foreign line (§2.7).

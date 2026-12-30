@@ -36,7 +36,7 @@ public sealed class PostingEndpointIntegrationTests
     private const string RuleReadPermission = "finance.posting-rule:read";
     private const string RuleWritePermission = "finance.posting-rule:write";
     private const string ReadPermission = "finance.journal:read";
-    private const string BaseCurrency = "BGN";
+    private const string BaseCurrency = "EUR";
 
     private FinanceApiFactory<Program> _factory = null!;
     private FakeReferenceDataReader _referenceData = null!;

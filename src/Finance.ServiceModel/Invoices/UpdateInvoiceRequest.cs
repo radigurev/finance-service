@@ -12,6 +12,9 @@ public sealed record UpdateInvoiceRequest
     /// <summary>ISO 4217 alphabetic transactional currency code.</summary>
     public required string CurrencyCode { get; init; }
 
+    /// <summary>The booking rate; required for a foreign currency other than BGN (SDD-INV-001 §2.14).</summary>
+    public decimal? ExchangeRate { get; init; }
+
     /// <summary>The issue date of the document.</summary>
     public required DateTimeOffset IssueDate { get; init; }
 

@@ -22,7 +22,7 @@
   },
   "Country": {
     "Code": "BG",
-    "BaseCurrency": "BGN"
+    "BaseCurrency": "EUR"
   },
   "Jwt": {
     "SecretKey": "<JWT_SECRET_KEY_MIN_32_CHARS>",

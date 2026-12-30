@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasScale } from '@/features/payments/schema';
 import { PostingAmountSource, PostingDebitOrCredit } from './types';
 
 /**
@@ -57,7 +58,7 @@ export type PostingRuleLineFormValues = z.infer<typeof postingRuleLineSchema>;
 
 /**
  * Apply form schema (SDD-FIN-006 §2.5). The caller supplies the named monetary amounts (non-negative),
- * a currency, an entry date, and whether to post the resulting entry immediately. The engine validates
+ * a currency with its rate, an entry date, and whether to post the resulting entry immediately. The engine validates
  * which sources the resolved rule actually requires; the form only ensures finite, non-negative values.
  */
 export const applyPostingRuleFormSchema = z.object({
@@ -65,6 +66,10 @@ export const applyPostingRuleFormSchema = z.object({
   tax: z.number({ invalid_type_error: 'postingRules.validation.amountNonNegative' }).min(0, 'postingRules.validation.amountNonNegative'),
   gross: z.number({ invalid_type_error: 'postingRules.validation.amountNonNegative' }).min(0, 'postingRules.validation.amountNonNegative'),
   currencyCode: z.string().trim().min(1, 'postingRules.validation.currencyRequired'),
+  exchangeRate: z
+    .number({ invalid_type_error: 'postingRules.validation.exchangeRatePositive' })
+    .positive('postingRules.validation.exchangeRatePositive')
+    .refine((value) => hasScale(value, 6), 'postingRules.validation.exchangeRateScale'),
   entryDate: z.string().trim().min(1, 'postingRules.validation.entryDateRequired'),
   postImmediately: z.boolean()
 });

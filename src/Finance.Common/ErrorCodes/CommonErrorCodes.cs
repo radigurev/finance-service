@@ -15,4 +15,10 @@ public static class CommonErrorCodes
 
     /// <summary>A row version mismatch was detected during a concurrent write. Single source for this code.</summary>
     public const string CONCURRENT_MODIFICATION = nameof(CONCURRENT_MODIFICATION);
+
+    /// <summary>The currency is not accepted for a document with this date.</summary>
+    public const string CURRENCY_NOT_ALLOWED = nameof(CURRENCY_NOT_ALLOWED);
+
+    /// <summary>A document in a foreign currency has no exchange rate.</summary>
+    public const string EXCHANGE_RATE_REQUIRED = nameof(EXCHANGE_RATE_REQUIRED);
 }

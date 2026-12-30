@@ -5,6 +5,7 @@ using Finance.Common.Enums;
 using Finance.Common.ErrorCodes;
 using Finance.Common.Results;
 using Finance.Common.Workflow;
+using Finance.Country.Abstractions;
 using Finance.GenericFiltering.Models;
 using Finance.Infrastructure.Audit.Interfaces;
 using Finance.Infrastructure.Audit.Models;
@@ -43,6 +44,7 @@ public sealed class JournalEntryService
     private readonly IAuditService _audit;
     private readonly IPublishEndpoint _publishEndpoint;
     private readonly ICurrentUserAccessor _currentUser;
+    private readonly ICountryStrategy _country;
 
     /// <summary>Creates a new <see cref="JournalEntryService"/>.</summary>
     /// <param name="db">The journal database context.</param>
@@ -55,6 +57,7 @@ public sealed class JournalEntryService
     /// <param name="audit">The write-path audit service (SDD-AUDIT-001).</param>
     /// <param name="publishEndpoint">The transactional-outbox publish endpoint (SDD-INFRA-006).</param>
     /// <param name="currentUser">The authenticated-user accessor.</param>
+    /// <param name="country">The country strategy owning the currency rules (SDD-CTRY-001 §2.7).</param>
     public JournalEntryService(
         JournalDbContext db,
         IMapper mapper,
@@ -65,7 +68,8 @@ public sealed class JournalEntryService
         ISequenceGenerator sequence,
         IAuditService audit,
         IPublishEndpoint publishEndpoint,
-        ICurrentUserAccessor currentUser)
+        ICurrentUserAccessor currentUser,
+        ICountryStrategy country)
         : base(db, mapper, correlation)
     {
         _validator = validator;
@@ -75,6 +79,7 @@ public sealed class JournalEntryService
         _audit = audit;
         _publishEndpoint = publishEndpoint;
         _currentUser = currentUser;
+        _country = country;
     }
 
     /// <inheritdoc cref="IJournalEntryService.SearchAsync" />
@@ -161,6 +166,12 @@ public sealed class JournalEntryService
         if (!tokenResult.IsSuccess)
         {
             return Result<JournalEntryDto>.Failure(tokenResult.ErrorCode!, tokenResult.Detail);
+        }
+
+        Result currencies = EnsureCurrenciesAllowed(entry, request);
+        if (!currencies.IsSuccess)
+        {
+            return Result<JournalEntryDto>.Failure(currencies.ErrorCode!, currencies.Detail);
         }
 
         Result validation = await ValidateLinesAsync(
@@ -262,6 +273,29 @@ public sealed class JournalEntryService
         }
 
         return await ReverseInTransactionAsync(original, request.Reason, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Result EnsureCurrenciesAllowed(JournalEntry entry, UpdateJournalEntryRequest request)
+    {
+        IEnumerable<string> currencyCodes = request.Lines
+            .Select(line => line.CurrencyCode)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string currencyCode in currencyCodes)
+        {
+            bool isStored = entry.Lines.Any(line =>
+                string.Equals(line.CurrencyCode, currencyCode, StringComparison.OrdinalIgnoreCase));
+            DateTimeOffset? storedDate = isStored ? entry.EntryDate : null;
+
+            if (!_country.IsCurrencyAllowed(currencyCode, request.EntryDate, storedDate))
+            {
+                return Result.Failure(
+                    CommonErrorCodes.CURRENCY_NOT_ALLOWED,
+                    $"A line in {currencyCode} is not accepted on an entry dated {request.EntryDate:yyyy-MM-dd}.");
+            }
+        }
+
+        return Result.Success();
     }
 
     private async Task<Result> ValidateEntryAsync(JournalEntry entry, CancellationToken cancellationToken)

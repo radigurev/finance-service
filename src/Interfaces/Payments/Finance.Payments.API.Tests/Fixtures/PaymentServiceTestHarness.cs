@@ -1,6 +1,7 @@
 using AutoMapper;
 using Finance.Common.Validation;
 using Finance.Common.Workflow;
+using Finance.Country.Abstractions;
 using Finance.Infrastructure.Audit.Models;
 using Finance.Infrastructure.Sequences.Interfaces;
 using Finance.Infrastructure.Services.Workflow;
@@ -88,8 +89,9 @@ public sealed class PaymentServiceTestHarness
 
     /// <summary>Builds a harness over the supplied context.</summary>
     /// <param name="db">The SQLite-backed payments context.</param>
+    /// <param name="country">The country strategy, by default the fake without currency rules.</param>
     /// <returns>A wired harness.</returns>
-    public static PaymentServiceTestHarness Build(PaymentsDbContext db)
+    public static PaymentServiceTestHarness Build(PaymentsDbContext db, ICountryStrategy? country = null)
     {
         ArgumentNullException.ThrowIfNull(db);
 
@@ -97,7 +99,8 @@ public sealed class PaymentServiceTestHarness
         Dictionary<string, long> counters = new(StringComparer.Ordinal);
 
         IMapper mapper = PaymentTestMapper.Create();
-        FakePaymentCountryStrategy country = new();
+        FakePaymentCountryStrategy fakeCountry = new();
+        country ??= fakeCountry;
         FakePaymentPeriodGuard periodGuard = new();
         FakeSettlementAccountReader settlementAccounts = new();
         StubCorrelationIdAccessor correlation = new();
@@ -124,7 +127,7 @@ public sealed class PaymentServiceTestHarness
         return new PaymentServiceTestHarness(
             db,
             service,
-            country,
+            fakeCountry,
             periodGuard,
             settlementAccounts,
             correlation,

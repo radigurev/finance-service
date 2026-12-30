@@ -47,6 +47,19 @@ public sealed class FakeCountryStrategy : ICountryStrategy
     public string GenerateDocumentNumber(PaymentDocumentType documentType, long sequenceValue) =>
         $"{documentType}-{sequenceValue}";
 
+    /// <inheritdoc />
+    public decimal ConvertToBase(decimal amount, string currencyCode, decimal exchangeRate) =>
+        ApplyTaxRounding(amount * exchangeRate);
+
+    /// <inheritdoc />
+    public decimal? FixedExchangeRate(string currencyCode) => null;
+
+    /// <inheritdoc />
+    public bool IsCurrencyAllowed(
+        string currencyCode,
+        DateTimeOffset documentDate,
+        DateTimeOffset? storedDate = null) => true;
+
     /// <summary>Builds a structurally balanceable template (one debit, one credit) for the given key.</summary>
     /// <param name="ruleKey">The template's rule key.</param>
     /// <returns>A balanceable template.</returns>

@@ -131,6 +131,13 @@ public sealed class PaymentService
         Payment payment = BuildDraft(request);
         _amounts.Recompute(payment);
 
+        Result currency = await EnsureCurrencyAllowedAsync(payment, storedDate: null, cancellationToken)
+            .ConfigureAwait(false);
+        if (!currency.IsSuccess)
+        {
+            return Result<PaymentDto>.Failure(currency.ErrorCode!, currency.Detail);
+        }
+
         Result validated = await ValidateDraftAsync(payment, cancellationToken).ConfigureAwait(false);
         if (!validated.IsSuccess)
         {
@@ -381,7 +388,7 @@ public sealed class PaymentService
             CurrencyCode = request.CurrencyCode,
             BaseCurrencyCode = _country.BaseCurrencyCode,
             Amount = request.Amount,
-            ExchangeRate = request.ExchangeRate,
+            ExchangeRate = _country.FixedExchangeRate(request.CurrencyCode) ?? request.ExchangeRate,
             AllocatedAmount = 0m,
             SettlementAccountId = request.SettlementAccountId,
             PaymentDate = request.PaymentDate,
@@ -390,6 +397,44 @@ public sealed class PaymentService
             CreatedAt = now,
             CreatedBy = _currentUser.GetUserId()
         };
+    }
+
+    /// <summary>
+    /// Checks the currency against the payment date; a payment in a currency no longer accepted passes only for a
+    /// counterparty with an open invoice in it (SDD-PAY-001 §2.3).
+    /// </summary>
+    /// <param name="payment">The payment as it would be saved.</param>
+    /// <param name="storedDate">The date of the stored draft when it already has this currency.</param>
+    /// <param name="cancellationToken">A token to observe for cancellation.</param>
+    private async Task<Result> EnsureCurrencyAllowedAsync(
+        Payment payment,
+        DateTimeOffset? storedDate,
+        CancellationToken cancellationToken)
+    {
+        if (_country.IsCurrencyAllowed(payment.CurrencyCode, payment.PaymentDate, storedDate))
+        {
+            return Result.Success();
+        }
+
+        string direction = payment.Direction.ToString();
+        bool hasOpenInvoice = await Db.InvoiceOpenItems
+            .AnyAsync(
+                item => item.CounterpartyId == payment.CounterpartyId
+                    && item.CurrencyCode == payment.CurrencyCode
+                    && item.Direction == direction
+                    && (item.InvoiceStatus == nameof(InvoiceStatus.Confirmed)
+                        || item.InvoiceStatus == nameof(InvoiceStatus.Posted))
+                    && item.SettledAmount < item.GrossTotal,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (hasOpenInvoice)
+        {
+            return Result.Success();
+        }
+
+        return Result.Failure(
+            CommonErrorCodes.CURRENCY_NOT_ALLOWED,
+            $"The counterparty has no open invoice in {payment.CurrencyCode} for a payment dated {payment.PaymentDate:yyyy-MM-dd}.");
     }
 
     private async Task<Result> ValidateDraftAsync(Payment payment, CancellationToken cancellationToken)
@@ -538,10 +583,17 @@ public sealed class PaymentService
             await Db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         string beforeJson = SerializePayment(payment);
+        DateTimeOffset? storedDate = payment.CurrencyCode == request.CurrencyCode ? payment.PaymentDate : null;
         ApplyUpdate(payment, request);
         _amounts.Recompute(payment);
 
-        Result validated = await ValidateDraftAsync(payment, cancellationToken).ConfigureAwait(false);
+        Result validated = await EnsureCurrencyAllowedAsync(payment, storedDate, cancellationToken)
+            .ConfigureAwait(false);
+        if (validated.IsSuccess)
+        {
+            validated = await ValidateDraftAsync(payment, cancellationToken).ConfigureAwait(false);
+        }
+
         if (!validated.IsSuccess)
         {
             return Result<PaymentDto>.Failure(validated.ErrorCode!, validated.Detail);
@@ -569,13 +621,13 @@ public sealed class PaymentService
         return Result<PaymentDto>.Success(Mapper.Map<PaymentDto>(payment));
     }
 
-    private static void ApplyUpdate(Payment payment, UpdatePaymentRequest request)
+    private void ApplyUpdate(Payment payment, UpdatePaymentRequest request)
     {
         payment.Method = request.Method;
         payment.CounterpartyId = request.CounterpartyId;
         payment.CurrencyCode = request.CurrencyCode;
         payment.Amount = request.Amount;
-        payment.ExchangeRate = request.ExchangeRate;
+        payment.ExchangeRate = _country.FixedExchangeRate(request.CurrencyCode) ?? request.ExchangeRate;
         payment.SettlementAccountId = request.SettlementAccountId;
         payment.PaymentDate = request.PaymentDate;
         payment.BankReference = request.BankReference;

@@ -113,7 +113,8 @@ public sealed class InvoiceConfiguration : IEntityTypeConfiguration<Invoice>
         builder.Property(invoice => invoice.ExchangeRate)
             .IsRequired()
             .HasColumnType(RateColumnType)
-            .HasDefaultValue(1.000000m);
+            .HasDefaultValue(1.000000m)
+            .HasSentinel(-1m);
 
         builder.Property(invoice => invoice.SettledAmount)
             .IsRequired()

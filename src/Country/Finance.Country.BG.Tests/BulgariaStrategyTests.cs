@@ -8,7 +8,7 @@ namespace Finance.Country.BG.Tests;
 
 /// <summary>
 /// Unit tests for <see cref="BulgariaStrategy"/> (SDD-CTRY-001 §6.1–6.3): the country identity
-/// (<c>BG</c>/<c>BGN</c>, uppercase and stable), the default posting-rule template contract (non-empty,
+/// (<c>BG</c>/<c>EUR</c>, uppercase and stable), the default posting-rule template contract (non-empty,
 /// deterministic, unique rule keys, all tagged <c>BG</c>, every template structurally balanceable, and the
 /// three sample НСС rules debit/credit/amount-source shape), the immutability of the template DTOs, the
 /// <see cref="PostingAmountSource"/> enum surface, and the single-binding registration with no factory.
@@ -44,7 +44,7 @@ public sealed class BulgariaStrategyTests
     }
 
     [Test]
-    public void BulgariaStrategy_BaseCurrencyCode_IsBGN()
+    public void BulgariaStrategy_BaseCurrencyCode_IsEUR()
     {
         // Arrange — strategy created in SetUp.
 
@@ -52,7 +52,7 @@ public sealed class BulgariaStrategyTests
         string baseCurrencyCode = _sut.BaseCurrencyCode;
 
         // Assert
-        Assert.That(baseCurrencyCode, Is.EqualTo("BGN"));
+        Assert.That(baseCurrencyCode, Is.EqualTo("EUR"));
     }
 
     [Test]
@@ -376,6 +376,69 @@ public sealed class BulgariaStrategyTests
         // Assert
         Assert.That(number, Is.EqualTo($"{expectedPrefix}-{year}-000042"));
     }
+
+    [TestCase(30.11, "BGN", 0.511292, 15.39)]
+    [TestCase(100.00, "BGN", 1, 51.13)]
+    [TestCase(333.33, "USD", 0.923456, 307.82)]
+    [TestCase(33.40, "EUR", 1.955831, 33.40)]
+    public void BulgariaStrategy_ConvertToBase_ConvertsByCurrency(
+        decimal amount,
+        string currencyCode,
+        decimal exchangeRate,
+        decimal expected)
+    {
+        // Arrange — strategy created in SetUp.
+
+        // Act
+        decimal converted = _sut.ConvertToBase(amount, currencyCode, exchangeRate);
+
+        // Assert
+        Assert.That(converted, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void BulgariaStrategy_FixedExchangeRate_OnlyForLev()
+    {
+        // Arrange — strategy created in SetUp.
+
+        // Act
+        decimal? lev = _sut.FixedExchangeRate("BGN");
+        decimal? euro = _sut.FixedExchangeRate("EUR");
+        decimal? dollar = _sut.FixedExchangeRate("USD");
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(lev, Is.EqualTo(0.511292m));
+            Assert.That(euro, Is.Null);
+            Assert.That(dollar, Is.Null);
+        });
+    }
+
+    [TestCase("BGN", "2025-12-31", null, true)]
+    [TestCase("BGN", "2026-01-01", null, false)]
+    [TestCase("BGN", "2027-01-05", "2026-12-29", true)]
+    [TestCase("BGN", "2026-01-05", "2025-12-30", false)]
+    [TestCase("USD", "2026-01-01", null, true)]
+    public void BulgariaStrategy_IsCurrencyAllowed_LimitsLevToDatesBefore2026(
+        string currencyCode,
+        string documentDate,
+        string? storedDate,
+        bool expected)
+    {
+        // Arrange
+        DateTimeOffset requested = UtcDate(documentDate);
+        DateTimeOffset? stored = storedDate is null ? null : UtcDate(storedDate);
+
+        // Act
+        bool allowed = _sut.IsCurrencyAllowed(currencyCode, requested, stored);
+
+        // Assert
+        Assert.That(allowed, Is.EqualTo(expected));
+    }
+
+    private static DateTimeOffset UtcDate(string date) =>
+        DateTimeOffset.Parse($"{date}T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
 
     private PostingRuleTemplate SingleRule(string ruleKey) =>
         _sut.GetDefaultPostingRules().Single(rule => rule.RuleKey == ruleKey);

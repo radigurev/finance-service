@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasScale } from '@/features/payments/schema';
 import { InvoiceDocumentType } from './types';
 
 /** Rounds to two-decimal money precision so floating drift does not break the preview totals. */
@@ -31,7 +32,7 @@ export const invoiceLineSchema = z.object({
 /**
  * Invoice form schema (shared by create + edit). Mirrors the backend shape (SDD-INV-001 §3.1)
  * so the operator gets immediate feedback; the server remains authoritative. Enforces a document
- * type, a counterparty, a 3-char ISO currency, issue/due dates with `dueDate ≥ issueDate`, at
+ * type, a counterparty, a 3-char ISO currency with its rate, issue/due dates with `dueDate ≥ issueDate`, at
  * least one line, and per-line quantity / unit-price / tax-rate rules (SDD-UI-FIN-001 §3).
  */
 export const invoiceFormSchema = z
@@ -44,6 +45,10 @@ export const invoiceFormSchema = z
       .string()
       .trim()
       .length(3, 'invoices.validation.currencyRequired'),
+    exchangeRate: z
+      .number({ invalid_type_error: 'invoices.validation.exchangeRatePositive' })
+      .positive('invoices.validation.exchangeRatePositive')
+      .refine((value) => hasScale(value, 6), 'invoices.validation.exchangeRateScale'),
     issueDate: z.string().trim().min(1, 'invoices.validation.issueDateRequired'),
     dueDate: z.string().trim().min(1, 'invoices.validation.dueDateRequired'),
     lines: z.array(invoiceLineSchema).min(1, 'invoices.validation.minOneLine')

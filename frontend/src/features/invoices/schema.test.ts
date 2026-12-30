@@ -11,6 +11,7 @@ function form(over: Partial<Record<string, unknown>> = {}) {
     documentType: InvoiceDocumentType.SaleInvoice,
     counterpartyId: '11111111-1111-1111-1111-111111111111',
     currencyCode: 'BGN',
+    exchangeRate: 1,
     issueDate: '2026-06-01',
     dueDate: '2026-06-15',
     lines: [line()],

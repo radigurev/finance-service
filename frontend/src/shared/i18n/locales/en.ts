@@ -34,7 +34,8 @@ export const en = {
     back: 'Back',
     reason: 'Reason',
     reasonRequired: 'A reason is required.',
-    reasonTooLong: 'The reason must be 500 characters or fewer.'
+    reasonTooLong: 'The reason must be 500 characters or fewer.',
+    fixedRateHint: 'Official rate: 1 EUR = 1.95583 BGN. It is set automatically and cannot be changed.'
   },
   filter: {
     searchPlaceholder: 'Search…'
@@ -162,6 +163,7 @@ export const en = {
     counterparty: 'Counterparty',
     counterpartyPlaceholder: 'Counterparty id',
     currency: 'Currency',
+    exchangeRate: 'Rate',
     issueDate: 'Issue date',
     dueDate: 'Due date',
     status: 'Status',
@@ -218,6 +220,8 @@ export const en = {
       documentTypeRequired: 'Select a document type.',
       counterpartyRequired: 'A counterparty is required.',
       currencyRequired: 'Select a 3-letter currency code.',
+      exchangeRatePositive: 'The rate must be greater than zero.',
+      exchangeRateScale: 'The rate can have at most six decimal places.',
       issueDateRequired: 'An issue date is required.',
       dueDateRequired: 'A due date is required.',
       dueDateBeforeIssue: 'The due date must be on or after the issue date.',
@@ -254,7 +258,6 @@ export const en = {
     baseCurrency: 'Base currency',
     baseAmount: 'Base amount',
     baseAmountPreview: 'Preview only — the server computes the authoritative base amount on save.',
-    rateEqualsOneHint: 'This payment is in the base currency {{currency}}, so the rate is expected to be exactly 1.000000. The server has the final say.',
     settlementAccount: 'Cash / bank account',
     paymentDate: 'Payment date',
     bankReference: 'Bank reference',
@@ -518,6 +521,7 @@ export const en = {
     applyTitle: 'Apply posting rule',
     applyHint: 'Applying creates a journal entry from the rule and the amounts below. With "Post immediately" off it is created as a Draft for later posting.',
     currency: 'Currency',
+    exchangeRate: 'Rate',
     entryDate: 'Entry date',
     postImmediately: 'Post immediately',
     resultHeading: 'Resulting journal entry',
@@ -541,7 +545,9 @@ export const en = {
       accountTooLong: 'The account code must be 20 characters or fewer.',
       currencyRequired: 'Select a currency.',
       entryDateRequired: 'An entry date is required.',
-      amountNonNegative: 'Amounts cannot be negative.'
+      amountNonNegative: 'Amounts cannot be negative.',
+      exchangeRatePositive: 'The rate must be greater than zero.',
+      exchangeRateScale: 'The rate can have at most six decimal places.'
     }
   },
   currencies: {
@@ -626,6 +632,8 @@ export const en = {
     UNAUTHORIZED: 'Your session has expired. Please sign in again.',
     Unauthorized: 'Your session has expired. Please sign in again.',
     CONCURRENT_MODIFICATION: 'This record was changed by someone else. Reload and try again.',
+    CURRENCY_NOT_ALLOWED: 'BGN is accepted only for documents dated before 1 January 2026 and for payments of BGN invoices.',
+    EXCHANGE_RATE_REQUIRED: 'A document in a foreign currency needs an exchange rate.',
     PAGE_SIZE_TOO_LARGE: 'The requested page size is too large.',
     INVALID_ACCOUNT_ID: 'The account id is invalid.',
     INVALID_FILTER_FIELD: 'That field cannot be filtered.',

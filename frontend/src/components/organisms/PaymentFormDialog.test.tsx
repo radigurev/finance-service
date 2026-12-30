@@ -23,7 +23,8 @@ vi.mock('@/shared/hooks/useNomenclature', () => ({
     countries: [],
     currencies: [
       { code: 'BGN', name: 'Bulgarian Lev' },
-      { code: 'EUR', name: 'Euro' }
+      { code: 'EUR', name: 'Euro' },
+      { code: 'USD', name: 'US Dollar' }
     ],
     isLoading: false,
     getStates: vi.fn(),
@@ -48,11 +49,11 @@ function payment(over: Partial<PaymentDto> = {}): PaymentDto {
     method: PaymentMethod.BankTransfer,
     status: PaymentStatus.Draft,
     counterpartyId: COUNTERPARTY,
-    currencyCode: 'EUR',
-    baseCurrencyCode: 'BGN',
+    currencyCode: 'USD',
+    baseCurrencyCode: 'EUR',
     amount: 100,
-    exchangeRate: 1.955831,
-    baseAmount: 195.58,
+    exchangeRate: 0.923456,
+    baseAmount: 92.35,
     settlementAccountId: 7,
     paymentDate: '2026-07-01T00:00:00+00:00',
     bankReference: null,
@@ -85,7 +86,7 @@ async function fillCreateForm(user: ReturnType<typeof renderWithProviders>['user
   const comboboxes = within(dialog).getAllByRole('combobox');
   // Order: document type, method, currency, settlement account.
   await user.click(comboboxes[2]);
-  await user.click(await screen.findByRole('option', { name: 'BGN' }));
+  await user.click(await screen.findByRole('option', { name: 'EUR' }));
   await user.click(comboboxes[3]);
   await user.click(await screen.findByRole('option', { name: /1010/ }));
 
@@ -181,49 +182,49 @@ describe('PaymentFormDialog (SDD-UI-FIN-002 §2.3, §2.5)', () => {
       within(dialog).getByText(/Preview only — the server computes the authoritative base amount/i)
     ).toBeInTheDocument();
 
-    // amount 100 × rate 1.955831 previews 195.58 — the preview must RECOMPUTE from the watched
+    // amount 100 × rate 0.923456 previews 92.35 — the preview must RECOMPUTE from the watched
     // fields (the regression the invoices feature hit), not stay at 0.00.
+    await user.click(within(dialog).getAllByRole('combobox')[2]);
+    await user.click(await screen.findByRole('option', { name: 'USD' }));
     const amount = within(dialog).getByLabelText(/^Amount/);
     const rate = within(dialog).getByLabelText(/^Rate/);
     await user.clear(amount);
     await user.type(amount, '100');
     await user.clear(rate);
-    await user.type(rate, '1.955831');
+    await user.type(rate, '0.923456');
 
-    await waitFor(() => expect(within(dialog).getByText(/195[.,]58/)).toBeInTheDocument());
+    await waitFor(() => expect(within(dialog).getByText(/92[.,]35/)).toBeInTheDocument());
     unmount();
 
     // In edit mode the PERSISTED server figure is displayed, not the client arithmetic.
     renderWithProviders(
       <PaymentFormDialog
         open
-        payment={payment({ amount: 100, exchangeRate: 1.955831, baseAmount: 195.59 })}
+        payment={payment({ baseAmount: 92.36 })}
         onClose={vi.fn()}
         onSaved={vi.fn()}
       />
     );
     const editDialog = await screen.findByRole('dialog');
-    expect(within(editDialog).getByText(/195[.,]59/)).toBeInTheDocument();
-    expect(within(editDialog).queryByText(/195[.,]58/)).not.toBeInTheDocument();
+    expect(within(editDialog).getByText(/92[.,]36/)).toBeInTheDocument();
+    expect(within(editDialog).queryByText(/92[.,]35/)).not.toBeInTheDocument();
   });
 
-  it('PaymentForm_RateEqualsOneRule_IsSoftHintOnly_NotBlocking', async () => {
-    // The base currency is only readable from a RESPONSE, so the rule cannot be enforced up front.
-    // In edit mode the base currency IS known: a base-currency payment with a rate other than one
-    // gets a quiet hint, and the submit still goes through — the server is the authority.
-    const draft = payment({ currencyCode: 'BGN', baseCurrencyCode: 'BGN', exchangeRate: 1.2 });
-    updatePaymentMock.mockResolvedValue(draft);
-
+  it('PaymentForm_LevPicked_FixesTheOfficialRate', async () => {
     const { user } = renderWithProviders(
-      <PaymentFormDialog open payment={draft} onClose={vi.fn()} onSaved={vi.fn()} />
+      <PaymentFormDialog open payment={null} onClose={vi.fn()} onSaved={vi.fn()} />
     );
 
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/rate is expected to be exactly 1\.000000/i)).toBeInTheDocument();
+    const dialog = await fillCreateForm(user);
+    await user.click(within(dialog).getAllByRole('combobox')[2]);
+    await user.click(await screen.findByRole('option', { name: 'BGN' }));
 
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(updatePaymentMock).toHaveBeenCalled());
-    expect(updatePaymentMock.mock.calls[0][1].exchangeRate).toBe(1.2);
+    const rate = within(dialog).getByLabelText(/^Rate/);
+    expect(rate).toHaveValue('0.511292');
+    expect(rate).toBeDisabled();
+    expect(within(dialog).getByText(/1 EUR = 1\.95583 BGN/)).toBeInTheDocument();
+    // 250.50 BGN is divided by 1.95583.
+    expect(within(dialog).getByText(/128[.,]08/)).toBeInTheDocument();
   });
 
   it('PaymentMutations_Create_InvalidatesListAndShowsSuccess', async () => {
@@ -241,7 +242,7 @@ describe('PaymentFormDialog (SDD-UI-FIN-002 §2.3, §2.5)', () => {
     const request = createPaymentMock.mock.calls[0][0];
     expect(request.documentType).toBe(PaymentDocumentType.CustomerReceipt);
     expect(request.counterpartyId).toBe(COUNTERPARTY);
-    expect(request.currencyCode).toBe('BGN');
+    expect(request.currencyCode).toBe('EUR');
     expect(request.amount).toBe(250.5);
     expect(request.settlementAccountId).toBe(5);
     expect(await screen.findByText('Payment created.')).toBeInTheDocument();

@@ -144,7 +144,7 @@ public sealed class WarehouseInboundIntegrationTests
         OccurredAt = DateTimeOffset.UtcNow,
         SourceDocumentId = sourceDocumentId,
         CounterpartyId = Guid.NewGuid(),
-        CurrencyCode = "BGN",
+        CurrencyCode = "EUR",
         Lines =
         [
             new WarehouseDocumentLine

@@ -86,6 +86,8 @@ export interface InvoiceDto {
   counterpartyId: string;
   currencyCode: string;
   baseCurrencyCode: string;
+  /** Base currency for one unit of `currencyCode`; `0` while a foreign draft has no rate yet. */
+  exchangeRate: number;
   /** ISO 8601 time-zone-aware issue date. */
   issueDate: string;
   /** ISO 8601 time-zone-aware due date (on or after `issueDate`). */
@@ -130,6 +132,7 @@ export interface CreateInvoiceRequest {
   documentType: InvoiceDocumentType;
   counterpartyId: string;
   currencyCode: string;
+  exchangeRate: number;
   issueDate: string;
   dueDate: string;
   lines: InvoiceLineRequest[];
@@ -140,6 +143,7 @@ export interface CreateInvoiceRequest {
 export interface UpdateInvoiceRequest {
   counterpartyId: string;
   currencyCode: string;
+  exchangeRate: number;
   issueDate: string;
   dueDate: string;
   lines: InvoiceLineRequest[];

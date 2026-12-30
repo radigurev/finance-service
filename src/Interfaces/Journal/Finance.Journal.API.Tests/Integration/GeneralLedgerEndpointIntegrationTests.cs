@@ -30,7 +30,7 @@ public sealed class GeneralLedgerEndpointIntegrationTests
     private const string CreatePermission = "finance.journal:create";
     private const string PostPermission = "finance.journal:post";
     private const string ReadPermission = "finance.journal:read";
-    private const string BaseCurrency = "BGN";
+    private const string BaseCurrency = "EUR";
 
     private FinanceApiFactory<Program> _factory = null!;
     private FakeReferenceDataReader _referenceData = null!;
