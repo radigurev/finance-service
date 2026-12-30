@@ -113,10 +113,12 @@ In every environment, in this order. Only the operator changes anything on the b
    | Warehouse EventLog | `AuthAuditLoggedEvent`, `CustomerEventOccurredEvent`, `FulfillmentEventOccurredEvent`, `InventoryEventOccurredEvent`, `ProductionEventOccurredEvent`, `PurchaseEventOccurredEvent`, `QualityEventOccurredEvent` |
 
    A queue is a leftover only if its name, without the ending `_error` or `_skipped`, is not in this table. 0 consumers does not prove it: a stopped service shows 0, and nothing ever reads an `_error` queue. Look at the messages of a leftover first. Then delete the queue, and the exchange with the same name, on the management page.
+5. **Repair invoices that are still `Confirmed` although their entry is `Posted`.** Their message is in `InvoicePostedEvent_error`. Replay it into `InvoicePostedEvent`: only Invoices reads that queue now, and it sets the invoice to `Posted`. Payments does not have to be stopped. The open item stays missing (§3).
 
 ## 12. Risks
 
 - Every posted credit note now leaves one message in `InvoicePostedOpenItem_error`, because Payments keeps no open item for it. This is expected and loses no data (SDD-PAY-002 §2.3). Before, it happened only when Payments got the event.
+- For an invoice or a debit note, a message in `InvoicePostedOpenItem_error` means that its open item is missing in Payments. An invoice confirmed before this fix leaves one when its message is replayed from `InvoiceConfirmedEvent_error` (CHG-FIX-008 §11 step 4), because its confirmation reached only Journal (§3).
 - `ConsumerClassNameTests` holds a copy of the Warehouse class names. A consumer added in Warehouse later is covered by the rule in Warehouse, not by this test.
 
 ## 13. Open Questions

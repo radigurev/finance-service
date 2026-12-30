@@ -110,7 +110,7 @@ In every environment, in this order:
 - A posting that fails at the period check leaves one draft entry per attempt (`PostingEngine.cs:202-216`). Until now the 401 came before the draft. Drafts do not count in the ledger.
 - Two queues are each read by two services, because the consumers have the same name, so a message reaches only one of the two. Not part of this fix; fixed by CHG-FIX-009.
   - `InvoiceConfirmedEvent`, Journal and Payments (seen both ways in the UI test). If Journal takes the message, the invoice gets no open item in Payments. If Payments takes it, the invoice stays `Confirmed` without an entry; no message is left to replay, and `POST /api/v1/invoices/{id}/post` answers `INVOICE_NOT_CONFIRMED`.
-  - `InvoicePostedEvent`, Invoices and Payments (read in the code). If Payments takes the message, the entry is `Posted` but the invoice stays `Confirmed` and can still be cancelled. Payments has no open item for it, so the message ends in `InvoicePostedEvent_error`; replay it from there while Payments is stopped.
+  - `InvoicePostedEvent`, Invoices and Payments (read in the code). If Payments takes the message, the entry is `Posted` but the invoice stays `Confirmed` and can still be cancelled. Payments has no open item for it, so the message ends in `InvoicePostedEvent_error`; replay it from there, and as long as CHG-FIX-009 is not deployed, stop Payments first (CHG-FIX-009 §11 step 5).
 - An invoice without VAT is still not posted: the tax line of its rule gets the amount 0 and is rejected with `LINE_HAS_NO_AMOUNT` (`PostingEngine.cs:153-170`, `JournalEntryLineRequestValidator.cs:17-20`). Read in the code, not part of this fix.
 
 ## 13. Open Questions
