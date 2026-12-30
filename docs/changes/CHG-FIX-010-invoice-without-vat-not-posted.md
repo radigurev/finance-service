@@ -59,11 +59,15 @@ None.
 
 ## 11. Rollout
 
-Deploy Journal. Invoices already stuck are not posted by themselves: from `InvoiceConfirmedEvent_error` replay only the messages of invoices that are still `Confirmed`, and none whose entry was made by hand on the Journal screen, because Journal would post a second one.
+1. Deploy Journal, after CHG-FIX-009 is deployed as its §11 describes. Without CHG-FIX-009, Payments can take a replayed message, and the invoice is never posted.
+2. Invoices already stuck are not posted by themselves: from `InvoiceConfirmedEvent_error` replay only the messages of invoices that are still `Confirmed`, and none whose entry was made by hand on the Journal screen, because Journal would post a second one.
+   - Replay while the period of the invoice is open. In a closed period the replay fails with `POSTING_PERIOD_CLOSED` and leaves four drafts, one per attempt.
+   - An invoice confirmed before CHG-FIX-009 may have no open item in Payments. It becomes `Posted`, but no payment can be allocated to it.
 
 ## 12. Risks
 
 - A stuck invoice whose message is no longer in the error queue stays `Confirmed`: `POST /api/v1/invoices/{id}/post` answers `INVOICE_NOT_CONFIRMED`.
+- An invoice without VAT in a foreign currency is now posted with the exchange rate 1, like one with VAT, so its base amounts are wrong (SDD-PAY-001 §7). A posted entry cannot be edited.
 
 ## 13. Open Questions
 

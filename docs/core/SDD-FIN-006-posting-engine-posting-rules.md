@@ -174,7 +174,7 @@ The `DefaultErrorCodeToStatusMap` (SDD-INFRA-009) maps `*_NOT_FOUND`→404, `*_C
 `/api/v1/posting-rules/*` (CRUD) and `/api/v1/posting/apply` are the v1 surface.
 
 - **v1 — Initial specification (Batch 14).** `PostingRule`/`PostingRuleLine` reference-data CRUD (filtered/paged, cached, audited) in `Finance.Journal.API`; `PostingRuleSeeder` (feature flag `EnablePostingRuleSeeding`) idempotently seeding `ICountryStrategy.GetDefaultPostingRules()` (SDD-CTRY-001); `IPostingEngine.ApplyAsync` — resolve active rule by key, materialize balanced lines via enum-driven `AmountSource` mapping, defensive early balance check (`POSTING_RULE_UNBALANCED`), then DELEGATE to `IJournalEntryService.CreateDraftAsync`/`PostAsync` (SDD-FIN-002); generic `POST /api/v1/posting/apply`; `finance.posting-rule:read|write` + `finance.posting:apply`.
-- **v1 fix — zero amounts (CHG-FIX-010).** A rule line whose amount is `0` is left out of the entry. No endpoint, field or error code changes.
+- **v1, CHG-FIX-010 (2026-12-30), non-breaking.** A rule line whose amount is `0` is left out of the entry. No endpoint, field or error code changes.
 - **Deferred (future versions / specs):**
   - **Document-triggered posting** — SDD-INV-001 / SDD-PAY-001 add MassTransit consumers that call `IPostingEngine.ApplyAsync` from invoice/payment events. This is additive (new consumers) — the engine surface is unchanged, no version bump.
   - **Percentage / fixed-split lines** — reserved nullable `Percentage`/`FixedAmount` columns on `PostingRuleLine` are inert in v1; activating them is an additive enhancement (new `AmountSource` semantics) — a `CHG-ENH-*`.
@@ -206,7 +206,7 @@ The `DefaultErrorCodeToStatusMap` (SDD-INFRA-009) maps `*_NOT_FOUND`→404, `*_C
 | `Apply_DoesNotDoubleAudit_EntryAuditOwnedByFin002` | [Unit] |
 | `Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry` | [Unit] |
 
-`Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry` runs over the real `JournalEntryService`, so that the line check applies.
+`Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry` runs over the real `JournalEntryService`, so that the line check applies. The VAT account does not exist in it, so resolving the skipped line would fail.
 
 ### 6.2 Posting Rule CRUD & validation (Unit — SQLite in-memory)
 

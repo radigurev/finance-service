@@ -380,7 +380,7 @@ public sealed class PostingEngineTests
         Assert.That(dependsOnAudit, Is.False);
     }
 
-    /// <summary>Posts a sale invoice with 0% VAT through the real journal-entry service as a two-line entry.</summary>
+    /// <summary>Posts a sale invoice with 0% VAT as two lines through the real journal-entry service, without looking up the VAT account.</summary>
     [Test]
     public async Task Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry()
     {
@@ -389,7 +389,6 @@ public sealed class PostingEngineTests
         JournalEntryServiceTestHarness journal = JournalEntryServiceTestHarness.Build(_scope.Context);
         journal.ReferenceData.RegisterAccountCode("411", 411);
         journal.ReferenceData.RegisterAccountCode("701", 701);
-        journal.ReferenceData.RegisterAccountCode("4532", 4532);
         Finance.Journal.API.Services.PostingEngine engine = new(
             _scope.Context,
             journal.ReferenceData,
