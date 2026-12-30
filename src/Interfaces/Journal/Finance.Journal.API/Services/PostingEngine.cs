@@ -100,6 +100,11 @@ public sealed class PostingEngine : IPostingEngine
                 return Result<List<JournalEntryLineRequest>>.Failure(amount.ErrorCode!, amount.Detail);
             }
 
+            if (amount.Value == 0m)
+            {
+                continue;
+            }
+
             Result<int> accountId =
                 await ResolveAccountAsync(line, request.AccountOverrides, cancellationToken).ConfigureAwait(false);
             if (!accountId.IsSuccess)

@@ -99,7 +99,7 @@ In every environment, in this order:
 3. Deploy all Finance services. The filter fix is in the shared web library, and Journal depends on it in Accounts.
 4. Recover what failed before, at most about 15 messages a minute, because posting an invoice makes 12 gateway reads (a payment 9) and the gateway allows 200 requests a minute per caller. Leave out a document whose entry was already made by hand on the Journal screen: Journal does not recognise that entry and posts a second one.
    - Payments still `Confirmed`: `POST /api/v1/payments/{id}/post`, which answers 409 `PAYMENT_POSTING_PENDING` and sends the event again. Never replay `PaymentConfirmedEvent_error`: for a payment that was posted this way and reversed later, the old message posts a second entry.
-   - Invoices: as long as CHG-FIX-009 is not deployed, stop Payments first, or it can take a replayed message and the invoice is never posted (§12). From `InvoiceConfirmedEvent_error` replay only the messages of invoices that are still `Confirmed`. For an invoice cancelled in the meantime the message posts an entry without a valid document (`CHG-FIX-005`). Start Payments again when the invoices are `Posted`; one without VAT stays `Confirmed` (§12). The replayed invoices get no open item in Payments.
+   - Invoices: as long as CHG-FIX-009 is not deployed, stop Payments first, or it can take a replayed message and the invoice is never posted (§12). From `InvoiceConfirmedEvent_error` replay only the messages of invoices that are still `Confirmed`. For an invoice cancelled in the meantime the message posts an entry without a valid document (`CHG-FIX-005`). Start Payments again when the invoices are `Posted`; one without VAT stays `Confirmed` until CHG-FIX-010 is deployed (§12). The replayed invoices get no open item in Payments.
    - Reversals: replay `PaymentReversedEvent_error`. An entry that is already `Reversed` is skipped.
 
 ## 12. Risks
@@ -111,7 +111,7 @@ In every environment, in this order:
 - Two queues are each read by two services, because the consumers have the same name, so a message reaches only one of the two. Not part of this fix; fixed by CHG-FIX-009.
   - `InvoiceConfirmedEvent`, Journal and Payments (seen both ways in the UI test). If Journal takes the message, the invoice gets no open item in Payments. If Payments takes it, the invoice stays `Confirmed` without an entry; no message is left to replay, and `POST /api/v1/invoices/{id}/post` answers `INVOICE_NOT_CONFIRMED`.
   - `InvoicePostedEvent`, Invoices and Payments (read in the code). If Payments takes the message, the entry is `Posted` but the invoice stays `Confirmed` and can still be cancelled. Payments has no open item for it, so the message ends in `InvoicePostedEvent_error`; replay it from there, and as long as CHG-FIX-009 is not deployed, stop Payments first (CHG-FIX-009 §11 step 5).
-- An invoice without VAT is still not posted: the tax line of its rule gets the amount 0 and is rejected with `LINE_HAS_NO_AMOUNT` (`PostingEngine.cs:153-170`, `JournalEntryLineRequestValidator.cs:17-20`). Read in the code, not part of this fix.
+- An invoice without VAT is still not posted: the tax line of its rule gets the amount 0 and is rejected with `LINE_HAS_NO_AMOUNT` (`PostingEngine.cs:153-170`, `JournalEntryLineRequestValidator.cs:17-20`). Read in the code, not part of this fix. Fixed by CHG-FIX-010.
 
 ## 13. Open Questions
 

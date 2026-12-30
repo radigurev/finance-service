@@ -2,10 +2,12 @@ using Finance.Common.Enums;
 using Finance.Common.ErrorCodes;
 using Finance.Common.Results;
 using Finance.Country.Abstractions;
+using Finance.Country.BG;
 using Finance.Journal.API.Tests.Builders;
 using Finance.Journal.API.Tests.Fixtures;
 using Finance.ServiceModel.Journal;
 using Finance.ServiceModel.Posting;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
 
@@ -376,6 +378,36 @@ public sealed class PostingEngineTests
             .SelectMany(ctor => ctor.GetParameters())
             .Any(parameter => parameter.ParameterType == typeof(Finance.Infrastructure.Audit.Interfaces.IAuditService));
         Assert.That(dependsOnAudit, Is.False);
+    }
+
+    /// <summary>Posts a sale invoice with 0% VAT through the real journal-entry service as a two-line entry.</summary>
+    [Test]
+    public async Task Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry()
+    {
+        // Arrange
+        await _harness.SeedRule(PostingRuleBuilder.Create().WithRuleKey("SALE_INVOICE").Build());
+        JournalEntryServiceTestHarness journal = JournalEntryServiceTestHarness.Build(_scope.Context);
+        journal.ReferenceData.RegisterAccountCode("411", 411);
+        journal.ReferenceData.RegisterAccountCode("701", 701);
+        journal.ReferenceData.RegisterAccountCode("4532", 4532);
+        Finance.Journal.API.Services.PostingEngine engine = new(
+            _scope.Context,
+            journal.ReferenceData,
+            journal.Service,
+            new BulgariaStrategy(),
+            NullLogger<Finance.Journal.API.Services.PostingEngine>.Instance);
+        ApplyPostingRuleRequest request = SaleInvoiceApply(net: 100.00m, tax: 0m, gross: 100.00m);
+
+        // Act
+        Result<JournalEntryDto> result = await engine.ApplyAsync(request, CancellationToken.None);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True, result.ErrorCode);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Value!.Status, Is.EqualTo(JournalEntryStatus.Posted));
+            Assert.That(result.Value!.Lines, Has.Count.EqualTo(2));
+        });
     }
 
     private void RegisterSaleInvoiceAccounts()
