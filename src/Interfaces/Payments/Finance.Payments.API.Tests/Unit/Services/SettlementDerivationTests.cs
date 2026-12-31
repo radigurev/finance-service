@@ -199,14 +199,7 @@ public sealed class SettlementDerivationTests
         _harness = PaymentAllocationTestHarness.Build(_scope.Context, country: new BulgariaStrategy());
         Payment first = await SeedLevPaymentAsync("RCT-2026-000001");
         Payment second = await SeedLevPaymentAsync("RCT-2026-000002");
-        InvoiceOpenItem openItem = InvoiceOpenItemBuilder.Create()
-            .WithCurrencyCode("BGN")
-            .WithBaseCurrencyCode("EUR")
-            .WithGrossTotal(100.00m)
-            .WithBookingExchangeRate(0.511292m)
-            .Build();
-        _scope.Context.InvoiceOpenItems.Add(openItem);
-        await _scope.Context.SaveChangesAsync(CancellationToken.None);
+        InvoiceOpenItem openItem = await SeedLevOpenItemAsync(100.00m, "SINV-2026-000001");
 
         // Act
         Result<AllocatePaymentResultDto> firstHalf = await AllocateAsync(first, (openItem.InvoiceId, 50.00m));
@@ -219,6 +212,32 @@ public sealed class SettlementDerivationTests
         {
             Assert.That(firstHalf.Value!.Allocations.Single().RealizedFxDifference, Is.EqualTo(0.00m));
             Assert.That(secondHalf.Value!.Allocations.Single().RealizedFxDifference, Is.EqualTo(-0.01m));
+        });
+    }
+
+    [Test]
+    public async Task Allocate_LevPaymentToTwoInvoices_LastMatchTakesTheLeftoverCent()
+    {
+        // Arrange
+        _harness = PaymentAllocationTestHarness.Build(_scope.Context, country: new BulgariaStrategy());
+        Payment payment = await SeedLevPaymentAsync("RCT-2026-000001", 100.00m);
+        InvoiceOpenItem first = await SeedLevOpenItemAsync(50.00m, "SINV-2026-000001");
+        InvoiceOpenItem second = await SeedLevOpenItemAsync(50.00m, "SINV-2026-000002");
+
+        // Act
+        Result<AllocatePaymentResultDto> result = await AllocateAsync(
+            payment, (first.InvoiceId, 50.00m), (second.InvoiceId, 50.00m));
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True, result.ErrorCode);
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                result.Value!.Allocations.Select(allocation => allocation.BaseAllocatedAmount),
+                Is.EqualTo(new[] { 25.56m, 25.57m }));
+            Assert.That(
+                result.Value.Allocations.Select(allocation => allocation.RealizedFxDifference),
+                Is.EqualTo(new[] { 0.00m, 0.01m }));
         });
     }
 
@@ -397,16 +416,17 @@ public sealed class SettlementDerivationTests
         return payment;
     }
 
-    /// <summary>Persists a confirmed payment of 50.00 BGN, booked at 25.56 EUR.</summary>
+    /// <summary>Persists a confirmed payment in BGN, booked in EUR at the official rate.</summary>
     /// <param name="documentNumber">The payment document number.</param>
+    /// <param name="amount">The payment amount in BGN.</param>
     /// <returns>The persisted payment.</returns>
-    private async Task<Payment> SeedLevPaymentAsync(string documentNumber)
+    private async Task<Payment> SeedLevPaymentAsync(string documentNumber, decimal amount = 50.00m)
     {
         Payment payment = PaymentBuilder.Create()
             .WithDocumentNumber(documentNumber)
             .WithCurrencyCode("BGN")
             .WithBaseCurrencyCode("EUR")
-            .WithAmount(50.00m)
+            .WithAmount(amount)
             .WithExchangeRate(0.511292m)
             .Build();
         _scope.Context.Payments.Add(payment);
@@ -425,6 +445,24 @@ public sealed class SettlementDerivationTests
         InvoiceOpenItem openItem = InvoiceOpenItemBuilder.Create()
             .WithGrossTotal(grossTotal)
             .WithDocumentNumber(documentNumber)
+            .Build();
+        _scope.Context.InvoiceOpenItems.Add(openItem);
+        await _scope.Context.SaveChangesAsync(CancellationToken.None);
+        return openItem;
+    }
+
+    /// <summary>Persists a confirmed, unsettled open item in BGN, booked in EUR at the official rate.</summary>
+    /// <param name="grossTotal">The invoice gross total in BGN.</param>
+    /// <param name="documentNumber">The invoice document number.</param>
+    /// <returns>The persisted open item.</returns>
+    private async Task<InvoiceOpenItem> SeedLevOpenItemAsync(decimal grossTotal, string documentNumber)
+    {
+        InvoiceOpenItem openItem = InvoiceOpenItemBuilder.Create()
+            .WithDocumentNumber(documentNumber)
+            .WithCurrencyCode("BGN")
+            .WithBaseCurrencyCode("EUR")
+            .WithGrossTotal(grossTotal)
+            .WithBookingExchangeRate(0.511292m)
             .Build();
         _scope.Context.InvoiceOpenItems.Add(openItem);
         await _scope.Context.SaveChangesAsync(CancellationToken.None);

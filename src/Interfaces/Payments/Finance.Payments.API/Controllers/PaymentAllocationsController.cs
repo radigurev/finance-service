@@ -97,8 +97,8 @@ public sealed class PaymentAllocationsController : BaseApiController
     /// <summary>
     /// Removes one allocation row and releases the matched amount (SDD-PAY-002 §2.6). The lookup is scoped by
     /// <c>(paymentId, allocationId)</c>, so an allocation owned by a DIFFERENT payment answers 404 — never a
-    /// cross-payment delete. Deallocation posts nothing, reverses nothing, and leaves the payment's status
-    /// untouched.
+    /// cross-payment delete. Deallocation creates, mutates, and reverses no journal entry itself and leaves the
+    /// payment's status untouched; Journal takes back the exchange difference from the event (SDD-PAY-002 §2.9).
     /// <para>v1 has no in-place amendment of an allocation amount: a wrong amount is corrected by releasing the
     /// row and allocating again.</para>
     /// </summary>

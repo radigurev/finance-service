@@ -21,6 +21,7 @@ namespace Finance.Journal.API.Tests.Unit.Consumers;
 public sealed class RealizedFxDifferenceConsumerTests
 {
     private static readonly DateTimeOffset MatchedAt = new(2026, 7, 15, 9, 30, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset MatchDay = new(2026, 7, 15, 0, 0, 0, TimeSpan.Zero);
 
     private Mock<IJournalEntryService> _journalEntries = null!;
     private Mock<IPostingEngine> _postingEngine = null!;
@@ -64,7 +65,7 @@ public sealed class RealizedFxDifferenceConsumerTests
             Assert.That(_captured!.RuleKey, Is.EqualTo(expectedRuleKey));
             Assert.That(_captured.Amounts[PostingAmountSource.Gross], Is.EqualTo(3.71m));
             Assert.That(_captured.CurrencyCode, Is.EqualTo("EUR"));
-            Assert.That(_captured.EntryDate, Is.EqualTo(MatchedAt));
+            Assert.That(_captured.EntryDate, Is.EqualTo(MatchDay));
             Assert.That(_captured.Description, Is.EqualTo("Exchange difference RCT-2026-000001"));
             Assert.That(_captured.SourceDocumentType, Is.EqualTo("ExchangeDifference"));
             Assert.That(_captured.SourceDocumentId, Is.EqualTo(message.MessageId));
@@ -88,7 +89,7 @@ public sealed class RealizedFxDifferenceConsumerTests
         {
             Assert.That(_captured!.RuleKey, Is.EqualTo("REALIZED_FX_GAIN_AR"));
             Assert.That(_captured.SwapSides, Is.True);
-            Assert.That(_captured.EntryDate, Is.EqualTo(MatchedAt));
+            Assert.That(_captured.EntryDate, Is.EqualTo(MatchDay));
         });
     }
 

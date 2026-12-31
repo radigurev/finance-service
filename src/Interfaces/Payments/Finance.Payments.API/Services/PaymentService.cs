@@ -399,10 +399,7 @@ public sealed class PaymentService
         };
     }
 
-    /// <summary>
-    /// Checks the currency against the payment date; a payment in a currency no longer accepted passes only for a
-    /// counterparty with an open invoice in it (SDD-PAY-001 §2.3).
-    /// </summary>
+    /// <summary>Checks the currency against the payment date, or requires an open invoice in that currency (SDD-PAY-001 §2.3).</summary>
     /// <param name="payment">The payment as it would be saved.</param>
     /// <param name="storedDate">The date of the stored draft when it already has this currency.</param>
     /// <param name="cancellationToken">A token to observe for cancellation.</param>

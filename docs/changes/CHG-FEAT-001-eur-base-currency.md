@@ -41,7 +41,7 @@ Bulgaria uses the euro since 1 January 2026, but finance still booked in BGN. Th
 8. When the converted lines of a posting rule differ by one cent, the cent MUST go on the net line.
 9. When a match leaves a difference in EUR, Journal MUST post it: customer receipt with a gain debit 411, credit 724; with a loss debit 624, credit 411; supplier payment with a gain debit 401, credit 724; with a loss debit 624, credit 401.
 10. The release of a match MUST post the same entry with debit and credit swapped.
-11. The date of such an entry is the date of the match or of the release.
+11. The date of such an entry is the day (UTC) of the match or of the release, without a time.
 12. The conversion script MUST convert the stored base amounts exactly once. It is the only change that may touch posted entries, and it writes an audit row.
 
 ## 5. Affected Specs
@@ -89,8 +89,8 @@ The new tests are listed in the Test Plan of each touched spec.
 
 1. Stop finance when its RabbitMQ queues are empty. Back up `finance_invoices`, `finance_payments` and `finance_journal`.
 2. Run the script in your SQL client. It changes all three databases or none, and a second run changes nothing. Its last results must show 0 rows left in BGN and equal debit and credit totals.
-3. Start the new version. Until the script has run, reports add BGN and EUR as one currency.
-4. Before the first payment in a foreign currency is matched, create the accounts 624 (expense) and 724 (revenue) and the four posting rules of SDD-CTRY-001 §2.4 in the app. Seeding stays off until the accountant signs off. Without them the match is saved and the message waits in `RealizedFxDifference_error`; replay it afterwards.
+3. Start the new version only after the script has run. Before that, reports add BGN and EUR as one currency, and no payment may be matched: the match would store and post a wrong exchange difference, and the script then stops until that match is released.
+4. Before the first payment in a foreign currency is matched, create the accounts 624 (expense) and 724 (revenue) and the four posting rules of SDD-CTRY-001 §2.4 in the app, and generate the periods of the current year. Seeding stays off until the accountant signs off. Without them the match is saved and the message waits in `RealizedFxDifference_error`; replay it afterwards. When only the period is missing or closed, every attempt also leaves a draft "Exchange difference ..." in the journal: delete these drafts and do not post them.
 5. Before an invoice from before 2026 is confirmed, generate the periods of its year. Without them the posting fails with `POSTING_PERIOD_CLOSED`.
 
 ## 12. Risks

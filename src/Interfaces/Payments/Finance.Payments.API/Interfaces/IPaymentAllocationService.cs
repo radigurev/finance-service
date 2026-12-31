@@ -9,8 +9,9 @@ namespace Finance.Payments.API.Interfaces;
 /// aggregate (SDD-PAY-002). Every method returns a <see cref="Result"/> / <see cref="Result{T}"/> and threads a
 /// <see cref="CancellationToken"/> down to the validation chain, the database, the realized-FX seam, the audit
 /// write, and the outbox publish.
-/// <para>Allocation is matching, NOT posting: no method creates, mutates, or reverses a journal entry, changes
-/// any GL or trial-balance figure, changes the payment's status, or invokes the payment workflow engine.
+/// <para>Allocation is matching, NOT posting: no method creates, mutates, or reverses a journal entry itself,
+/// changes the payment's status, or invokes the payment workflow engine. Journal posts the exchange difference
+/// from the allocation events (SDD-PAY-002 §2.9).
 /// Allocations, open items, settlement state, and outstanding balances are TRANSACTIONAL data and are NEVER
 /// cached.</para>
 /// </summary>
@@ -38,7 +39,7 @@ public interface IPaymentAllocationService
     /// ALL-OR-NOTHING inside one transaction: if any item fails any chain validator, no row is written, no event
     /// is published, no audit row is created, and the payment's allocated amount is unchanged.
     /// <para>On success it inserts one allocation row per item (computing the base allocated amount and the
-    /// signed realized-FX difference and invoking the dormant FX seam), increases the payment's allocated amount
+    /// signed exchange difference and invoking the realized-FX seam), increases the payment's allocated amount
     /// and each open item's locally-owned settled amount, writes one audit row per created row BEFORE the outbox
     /// rows, and enqueues one allocation event per created row with its ordering timestamp stamped INSIDE this
     /// transaction.</para>
@@ -59,8 +60,8 @@ public interface IPaymentAllocationService
     /// Removes exactly one allocation row and releases the matched amount (SDD-PAY-002 §2.6). The lookup is
     /// scoped by <c>(PaymentId, Id)</c>, so an allocation owned by a DIFFERENT payment yields
     /// <c>PAYMENT_ALLOCATION_NOT_FOUND</c> — never a cross-payment delete.
-    /// <para>Deallocation posts nothing, reverses nothing, and leaves the payment's status untouched; removing a
-    /// match is not a ledger event. Neither decrement can drive the payment's allocated amount or the invoice's
+    /// <para>Deallocation creates, mutates, and reverses no journal entry itself and leaves the payment's status
+    /// untouched; Journal takes back the exchange difference from the event (SDD-PAY-002 §2.9). Neither decrement can drive the payment's allocated amount or the invoice's
     /// settled amount below zero, because every release reverses an amount the same code path added.</para>
     /// </summary>
     /// <param name="paymentId">The owning payment identifier from the route.</param>

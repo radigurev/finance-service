@@ -215,7 +215,7 @@ export interface PaymentAllocationDto {
   allocatedAmount: number;
   /** Booking-rate figure, not a live revaluation. */
   baseAllocatedAmount: number;
-  /** Informational only — `IRealizedFxHandler` is inert in v1 (SDD-PAY-002 §2.9). */
+  /** Signed exchange difference in the base currency, posted by Journal (SDD-PAY-002 §2.9). */
   realizedFxDifference: number;
   allocatedAt: string;
   invoiceDocumentNumber: string | null;

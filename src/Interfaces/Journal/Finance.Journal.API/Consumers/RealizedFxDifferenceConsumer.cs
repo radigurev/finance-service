@@ -129,7 +129,7 @@ public sealed class RealizedFxDifferenceConsumer
     private ApplyPostingRuleRequest BuildRequest(
         PaymentDirection direction,
         decimal difference,
-        DateTimeOffset entryDate,
+        DateTimeOffset occurredAt,
         string documentNumber,
         Guid messageId) => new()
     {
@@ -139,7 +139,7 @@ public sealed class RealizedFxDifferenceConsumer
             [PostingAmountSource.Gross] = Math.Abs(difference)
         },
         CurrencyCode = _countryStrategy.BaseCurrencyCode,
-        EntryDate = entryDate,
+        EntryDate = new DateTimeOffset(occurredAt.UtcDateTime.Date, TimeSpan.Zero),
         Description = $"Exchange difference {documentNumber}",
         PostImmediately = true,
         SourceDocumentType = JournalSourceDocumentTypes.ExchangeDifference,
