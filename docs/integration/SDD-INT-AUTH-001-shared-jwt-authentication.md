@@ -2,7 +2,7 @@
 
 > Status: Implemented (Batch 7 — Finance-owned JWT config validation shipped and called by every service; per-endpoint RBAC live since Batch 4; Phase-1 permission auto-registration remains deferred)
 > Owner: Platform
-> Related: SDD-INFRA-001, SDD-INFRA-002, SDD-ACCT-001
+> Related: SDD-INFRA-001, SDD-INFRA-002, SDD-ACCT-001, SDD-AUDIT-001
 > ISA-95: Level 4 cross-cutting (Personnel Model — federated)
 
 ---
@@ -49,6 +49,9 @@ The auth-service exposes a permission catalogue and per-user permissions API; Fi
 - The service user MUST hold only the permissions its reads need. `Finance.Journal.API`, the only service that needs one today: `finance.account:read`, `finance.nomenclature:read`, `finance.period:read`.
 - User name and password come from `ServiceUser:Username` and `ServiceUser:Password`. Startup MUST fail when one of them is missing or empty. They MUST NOT be logged or tracked in git.
 
+### 2.7 User name in the token (MUST — CHG-FIX-011)
+- auth-service puts the user name into the claim `username` of the access token. A Finance service MUST take the name of the signed-in user from this claim. Other name claims are read only when it is missing.
+
 ## 3. Validation
 
 ### 3.1 Finance-owned JWT configuration validation (MUST)
@@ -79,6 +82,7 @@ This contract is versioned together with the `Warehouse.Auth.AspNetCore` NuGet p
 - **v1 — Initial specification (Draft).** Federated JWT validation via `AddWarehouseAuthentication`, per-endpoint `[RequirePermission]` RBAC, bearer-token forwarding, Phase-1 permission auto-registration (deferred at shell), and a stated requirement that `Jwt:SecretKey` ≥ 32 chars with non-empty issuer/audience.
 - **v2 — Batch 7 (Active, non-breaking).** Recorded that JWT configuration validation is OWNED BY FINANCE via `ValidateFinanceJwtConfiguration(IConfiguration)` in `Finance.Infrastructure.Web`, called by every service (`Accounts`, `Nomenclature`, `EventLog`) next to `AddWarehouseAuthentication`. Clarified that the gateway does NOT validate JWT (SDD-INFRA-002 §2.5). Restated Phase-1 permission auto-registration as explicitly DEFERRED (auth-service registration contract undefined; permissions seeded manually). Non-breaking: no change to token format, claims, or the RBAC attribute.
 - **v3 — CHG-FIX-008 (2026-12-27, non-breaking).** Reads made without a user request use the token of a service user (§2.6). Before, the Journal event consumers sent no token, every read was answered with 401, and no confirmed document was posted automatically. No change to token format, claims, endpoints or error codes.
+- **v4 — CHG-FIX-011 (2026-12-31, non-breaking).** Names the claim that holds the user name (§2.7). Before, the services looked for other claims, and every audit entry named `system`. No change to token format, endpoints or error codes.
 
 ## 6. Test Plan
 
@@ -99,6 +103,7 @@ JWT-validation unit tests live alongside the validator in `Finance.Infrastructur
 | `GatewayRead_InsideUserRequest_ForwardsUserToken` | [Unit] |
 | `GatewayRead_SecondRead_LogsInAgainOnlyNearExpiry` | [Unit] |
 | `GatewayRead_LoginRefused_IsNotReportedAsMissingAccount` | [Unit] |
+| `GetUsername_LoginToken_ReturnsTheUserName` | [Unit] |
 
 ## 7. Open Items
 

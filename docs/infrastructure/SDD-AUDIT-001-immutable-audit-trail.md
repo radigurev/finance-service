@@ -2,9 +2,9 @@
 
 > Status: Implemented (library write-path: `IAuditService`, `AuditService<TContext>`, `IAuditDbContext`, `OperationsEvent` entity + config, `AuditEntry`, `AddFinanceAudit<TContext>`). Deferred: export endpoint, frontend audit panel, Parquet archival, DB-level INSERT-only grants/migration (Batch 4+), nightly tamper verification.
 > Owner: Finance / Compliance
-> Last updated: 2026-05-30
+> Last updated: 2026-12-31
 > Category: Infrastructure
-> Related: SDD-INFRA-006 (audit-first-before-outbox ordering), SDD-EVTLOG-001, SDD-INFRA-008, SDD-OBS-001
+> Related: SDD-INFRA-006 (audit-first-before-outbox ordering), SDD-EVTLOG-001, SDD-INFRA-008, SDD-OBS-001, SDD-INT-AUTH-001
 > Implementation: `src/Infrastructure/Audit/Finance.Infrastructure.Audit/` (references `Finance.Common`)
 
 ---
@@ -81,6 +81,10 @@ public sealed record AuditEntry
 ```
 The persisted `OperationsEvent` entity (schema `audit`, INSERT-only) MUST carry: `EventType`, `EntityType`, `EntityId`, `UserId`, `Username`, `OccurredAt` (`DateTimeOffset`), `CorrelationId`, `BeforeJson?`, `AfterJson`, `Reason?`.
 
+**Who made the change (MUST — CHG-FIX-011):**
+- In a user's request a service MUST record the name of the signed-in user in `Username`, taken from the access token (SDD-INT-AUTH-001 §2.7).
+- Without a user's request, for example in an event consumer, a service MUST record `system`. The user whose action caused a Finance event is named on the audit entry of the document that sent it, for example `InvoiceConfirmed`.
+
 ### 2.4 Write semantics (MUST)
 - `IAuditService.RecordAsync` MUST write the `OperationsEvent` into the ambient `IAuditDbContext` inside the SAME EF Core transaction as the change it describes. Either both commit or neither does.
 - `RecordAsync` MUST NOT call `SaveChanges` itself unless the caller explicitly opts in — the caller owns the transaction boundary (consistent with SDD-INFRA-009 service patterns).
@@ -125,6 +129,8 @@ Constants live in `Finance.Common.ErrorCodes.AuditErrorCodes`.
 
 v1 ships the **write path** (library `IAuditService` / `AuditService<TContext>` / `IAuditDbContext` / `OperationsEvent` / `AuditEntry` / `AddFinanceAudit<TContext>`) for the events listed in §2.1. The export endpoint, frontend panel, Parquet archival, DB-level INSERT-only grants, and nightly tamper verification are **deferred** (Batch 4+ / later phases). Adding more event types is additive. The shape of `AuditEntry` is **stable**: changes require a major bump and a migration plan (compliance impact).
 
+- **CHG-FIX-011 (2026-12-31), non-breaking.** `Username` names the signed-in user (§2.3). Before, every entry of a service named `system`, because the services looked for claims the access token does not have. Entries written until then keep `system` (§2.5).
+
 ## 6. Test Plan
 
 Batch-3 unit tests live in `src/Infrastructure/Finance.Infrastructure.Tests`. EF-touching unit tests use SQLite in-memory (an in-memory `IAuditDbContext`) and run by default. Tests requiring real SQL Server (`audit` schema DENY grants, real outbox ordering) are `[Category("Integration")]` and excluded from the default offline run. Export and frontend tests are deferred with their features.
@@ -142,9 +148,12 @@ Batch-3 unit tests live in `src/Infrastructure/Finance.Infrastructure.Tests`. EF
 | `RecordAsync_RollsBack_WhenAggregateSaveFails` | [Integration] (real SQL) |
 | `DbSchema_DenyUpdate_OnAuditOperationsEvents` | [Integration] (real SQL grants — deferred feature) |
 | `DbSchema_DenyDelete_OnAuditOperationsEvents` | [Integration] (real SQL grants — deferred feature) |
+| `GetUsername_LoginToken_ReturnsTheUserName` | [Unit] (all six services) |
+| `GetUsername_WithoutRequest_ReturnsSystem` | [Unit] (Invoices, Journal, Payments) |
 
 ## 7. Open Items
 
 - **Deferred features (post-write-path):** export endpoint (§2.7), frontend audit panel (§2.8), Parquet archival (§2.6), DB-level INSERT-only grant + `audit` schema migration (§2.5, per-service, Batch 4+), nightly tamper-verification job (§2.5).
 - Tamper-proof hash chain (Merkle DAG) — adopt only if regulators ask. Implementation cost is significant.
 - Cross-system audit correlation: when a Warehouse `GoodsReceiptCompletedEvent` triggers a Finance Purchase Invoice creation, the Finance audit row references the Warehouse event by `CorrelationId` and `EventId` — but Warehouse's audit is separately stored. Decide if a joint Grafana panel suffices.
+- **`UserId` is the empty GUID on every entry (found on 2026-12-31).** The user id in the access token is a whole number, and `UserId` is a GUID. The same holds for the user columns of the documents, such as `CreatedBy` and `ConfirmedBy`. `Username` identifies the person, because it is unique and cannot be changed. Storing the id needs a change of `AuditEntry` and of six databases (§5).

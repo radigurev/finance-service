@@ -23,6 +23,7 @@ public sealed class HttpContextCurrentUserAccessor : ICurrentUserAccessor
 
     private static readonly string[] UsernameClaimTypes =
     [
+        "username",
         ClaimTypes.Name,
         "name",
         "unique_name",

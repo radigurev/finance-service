@@ -8,7 +8,8 @@ namespace Finance.IntegrationTesting;
 /// <summary>
 /// Mints HS256 JWTs signed with the test secret so requests pass the real JWT Bearer validation
 /// (issuer / audience / signature / lifetime) configured by <c>AddWarehouseAuthentication</c>.
-/// The <c>sub</c> claim carries the integer user id the permission handler reads.
+/// The <c>sub</c> claim carries the integer user id the permission handler reads, and <c>username</c>
+/// the user name, as in a login token of auth-service.
 /// </summary>
 public static class TestTokens
 {
@@ -31,7 +32,7 @@ public static class TestTokens
         [
             new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
             new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
-            new Claim(JwtRegisteredClaimNames.UniqueName, userName)
+            new Claim("username", userName)
         ];
 
         JwtSecurityToken token = new(

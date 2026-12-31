@@ -18,9 +18,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Finance.Common\Finance.Common.csproj" />
     <ProjectReference Include="..\..\Finance.ServiceModel\Finance.ServiceModel.csproj" />
+    <ProjectReference Include="..\..\Interfaces\Accounts\Finance.Accounts.API\Finance.Accounts.API.csproj" />
     <ProjectReference Include="..\..\Interfaces\Invoices\Finance.Invoices.API\Finance.Invoices.API.csproj" />
     <ProjectReference Include="..\..\Interfaces\Journal\Finance.Journal.API\Finance.Journal.API.csproj" />
+    <ProjectReference Include="..\..\Interfaces\Nomenclature\Finance.Nomenclature.API\Finance.Nomenclature.API.csproj" />
     <ProjectReference Include="..\..\Interfaces\Payments\Finance.Payments.API\Finance.Payments.API.csproj" />
+    <ProjectReference Include="..\..\Interfaces\Periods\Finance.Periods.API\Finance.Periods.API.csproj" />
     <ProjectReference Include="..\Audit\Finance.Infrastructure.Audit\Finance.Infrastructure.Audit.csproj" />
     <ProjectReference Include="..\Caching\Finance.Infrastructure.Caching\Finance.Infrastructure.Caching.csproj" />
     <ProjectReference Include="..\EventLog\Finance.EventLog.API\Finance.EventLog.API.csproj" />

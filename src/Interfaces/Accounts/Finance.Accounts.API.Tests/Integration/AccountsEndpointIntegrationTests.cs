@@ -391,6 +391,7 @@ public sealed class AccountsEndpointIntegrationTests
             Assert.That(audit, Is.Not.Null, "Audit row must be written in the same transaction as the account.");
             Assert.That(audit!.EventType, Is.EqualTo("AccountCreated"));
             Assert.That(audit.AfterJson, Does.Contain("501"));
+            Assert.That(audit.Username, Is.EqualTo("integration-tester"));
             Assert.That(outboxCount, Is.GreaterThanOrEqualTo(1), "AccountCreated outbox message must be persisted.");
         });
     }
