@@ -35,7 +35,8 @@ export const en = {
     reason: 'Reason',
     reasonRequired: 'A reason is required.',
     reasonTooLong: 'The reason must be 500 characters or fewer.',
-    fixedRateHint: 'Official rate: 1 EUR = 1.95583 BGN. It is set automatically and cannot be changed.'
+    fixedRateHint: 'Official rate: 1 EUR = 1.95583 BGN. It is set automatically and cannot be changed.',
+    rateHint: 'Rate: how many {{base}} for 1 {{currency}}.'
   },
   filter: {
     searchPlaceholder: 'Search…'

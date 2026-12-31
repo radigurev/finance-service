@@ -33,11 +33,16 @@ public sealed class PaymentServiceCurrencyRuleTests
         _scope.Dispose();
     }
 
-    [Test]
-    public async Task Create_LevIn2026_WithoutOpenLevInvoice_ReturnsCurrencyNotAllowed()
+    [TestCase(100, InvoiceStatus.Confirmed, InvoiceDirection.AR)]
+    [TestCase(0, InvoiceStatus.Cancelled, InvoiceDirection.AR)]
+    [TestCase(0, InvoiceStatus.Confirmed, InvoiceDirection.AP)]
+    public async Task Create_LevIn2026_WithoutOpenLevInvoice_ReturnsCurrencyNotAllowed(
+        int settledAmount,
+        InvoiceStatus invoiceStatus,
+        InvoiceDirection direction)
     {
         // Arrange
-        await SeedLevInvoiceAsync(settledAmount: 100.00m);
+        await SeedLevInvoiceAsync(settledAmount, invoiceStatus, direction);
 
         // Act
         Result<PaymentDto> result = await _harness.Service.CreateDraftAsync(LevPayment(), CancellationToken.None);
@@ -80,6 +85,20 @@ public sealed class PaymentServiceCurrencyRuleTests
     }
 
     [Test]
+    public async Task Update_StoredLevDraftForAnotherCounterparty_ReturnsCurrencyNotAllowed()
+    {
+        // Arrange
+        Payment draft = await SeedDraftAsync("BGN", 0.511292m);
+
+        // Act
+        Result<PaymentDto> result = await _harness.Service.UpdateDraftAsync(
+            draft.Id, LevUpdate(draft, Guid.NewGuid()), CancellationToken.None);
+
+        // Assert
+        Assert.That(result.ErrorCode, Is.EqualTo(CommonErrorCodes.CURRENCY_NOT_ALLOWED));
+    }
+
+    [Test]
     public async Task Update_EurDraftSwitchedToLev_ReturnsCurrencyNotAllowed()
     {
         // Arrange
@@ -99,12 +118,16 @@ public sealed class PaymentServiceCurrencyRuleTests
         .WithExchangeRate(1.000000m)
         .Build();
 
-    private static UpdatePaymentRequest LevUpdate(Payment draft) => UpdatePaymentRequestBuilder.Create()
+    private static UpdatePaymentRequest LevUpdate(Payment draft, Guid? counterpartyId = null) => UpdatePaymentRequestBuilder.Create()
         .WithCurrencyCode("BGN")
+        .WithCounterpartyId(counterpartyId ?? draft.CounterpartyId)
         .WithRowVersion(Convert.ToBase64String(draft.RowVersion))
         .Build();
 
-    private async Task SeedLevInvoiceAsync(decimal settledAmount)
+    private async Task SeedLevInvoiceAsync(
+        decimal settledAmount,
+        InvoiceStatus invoiceStatus = InvoiceStatus.Confirmed,
+        InvoiceDirection direction = InvoiceDirection.AR)
     {
         _scope.Context.InvoiceOpenItems.Add(InvoiceOpenItemBuilder.Create()
             .WithCurrencyCode("BGN")
@@ -112,6 +135,8 @@ public sealed class PaymentServiceCurrencyRuleTests
             .WithBookingExchangeRate(0.511292m)
             .WithGrossTotal(100.00m)
             .WithSettledAmount(settledAmount)
+            .WithInvoiceStatus(invoiceStatus)
+            .WithDirection(direction)
             .Build());
         await _scope.Context.SaveChangesAsync(CancellationToken.None);
     }

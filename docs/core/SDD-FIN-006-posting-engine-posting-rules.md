@@ -217,6 +217,7 @@ The `DefaultErrorCodeToStatusMap` (SDD-INFRA-009) maps `*_NOT_FOUND`→404, `*_C
 | `Apply_ForeignCurrencyWithoutRate_ReturnsExchangeRateRequired_BeforeCreateDraft` | [Unit] |
 | `Apply_SwapSides_PostsEveryLineOnTheOtherSide` | [Unit] |
 | `Validate_ApplyLevDatedIn2026_ReturnsCurrencyNotAllowed` | [Unit] |
+| `ApplyDialog_OpensInEuro_AndSendsATypedDollarRate` | [Unit] — Vitest |
 
 `Apply_ZeroTaxSaleInvoice_PostsTwoLineEntry` runs over the real `JournalEntryService`, so that the line check applies. The VAT account does not exist in it, so resolving the skipped line would fail.
 

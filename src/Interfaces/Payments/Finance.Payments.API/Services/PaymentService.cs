@@ -401,7 +401,7 @@ public sealed class PaymentService
 
     /// <summary>Checks the currency against the payment date, or requires an open invoice in that currency (SDD-PAY-001 §2.3).</summary>
     /// <param name="payment">The payment as it would be saved.</param>
-    /// <param name="storedDate">The date of the stored draft when it already has this currency.</param>
+    /// <param name="storedDate">The date of the stored draft when it already has this currency and counterparty.</param>
     /// <param name="cancellationToken">A token to observe for cancellation.</param>
     private async Task<Result> EnsureCurrencyAllowedAsync(
         Payment payment,
@@ -580,7 +580,9 @@ public sealed class PaymentService
             await Db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         string beforeJson = SerializePayment(payment);
-        DateTimeOffset? storedDate = payment.CurrencyCode == request.CurrencyCode ? payment.PaymentDate : null;
+        bool keepsCurrencyAndCounterparty = payment.CurrencyCode == request.CurrencyCode
+            && payment.CounterpartyId == request.CounterpartyId;
+        DateTimeOffset? storedDate = keepsCurrencyAndCounterparty ? payment.PaymentDate : null;
         ApplyUpdate(payment, request);
         _amounts.Recompute(payment);
 

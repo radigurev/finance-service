@@ -17,7 +17,7 @@ import { FormField } from '@/components/molecules';
 import { useNomenclature } from '@/shared/hooks/useNomenclature';
 import { useLayoutStore } from '@/shared/stores/layout';
 import { serifFamily } from '@/shared/theme';
-import { BASE_CURRENCY, fixedRate } from '@/shared/utils/currency';
+import { fixedRate, rateHint } from '@/shared/utils/currency';
 import { MAX_PAGE_SIZE } from '@/shared/api/paging';
 import { searchAccounts } from '@/features/accounts/api';
 import { usePaymentMutations } from '@/features/payments/usePaymentMutations';
@@ -148,6 +148,7 @@ export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFo
   );
 
   const isRateFixed: boolean = fixedRate(watchedCurrency) !== null;
+  const rateText: string | null = rateHint(watchedCurrency, t);
 
   /**
    * The currency options, guaranteeing the payment's OWN currency is selectable even when the
@@ -430,9 +431,9 @@ export function PaymentFormDialog({ open, payment, onClose, onSaved }: PaymentFo
               </Box>
             </Box>
 
-            {isRateFixed && watchedCurrency !== BASE_CURRENCY ? (
+            {rateText ? (
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                {t('common.fixedRateHint')}
+                {rateText}
               </Typography>
             ) : null}
 

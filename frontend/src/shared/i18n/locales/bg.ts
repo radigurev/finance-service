@@ -35,7 +35,8 @@ export const bg = {
     reason: 'Причина',
     reasonRequired: 'Причината е задължителна.',
     reasonTooLong: 'Причината трябва да е до 500 символа.',
-    fixedRateHint: 'Официален курс: 1 EUR = 1.95583 BGN. Задава се автоматично и не може да се променя.'
+    fixedRateHint: 'Официален курс: 1 EUR = 1.95583 BGN. Задава се автоматично и не може да се променя.',
+    rateHint: 'Курс: колко {{base}} за 1 {{currency}}.'
   },
   filter: {
     searchPlaceholder: 'Търсене…'

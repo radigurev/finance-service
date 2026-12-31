@@ -59,6 +59,7 @@ describe('ApplyPostingRuleDialog (SDD-FIN-006 §2.5)', () => {
 
     await user.click(currency);
     await user.click(await screen.findByRole('option', { name: 'USD' }));
+    expect(within(dialog).getByText('Rate: how many EUR for 1 USD.')).toBeInTheDocument();
     await user.clear(rate);
     await user.type(rate, '0.923456');
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));

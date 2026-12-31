@@ -97,6 +97,16 @@ describe('withBaseAmounts', () => {
     expect(lines[0].baseDebitAmount).toBe(6.14);
     expect(lines[1].baseCreditAmount).toBe(5.11);
   });
+
+  it('moves no cent between lines with different rates', () => {
+    const lines = withBaseAmounts([
+      debitLine({ currencyCode: 'USD', exchangeRate: 0.92, debitAmount: 100 }),
+      creditLine({ currencyCode: 'USD', exchangeRate: 0.9201, creditAmount: 60 }),
+      creditLine({ currencyCode: 'USD', exchangeRate: 0.9202, creditAmount: 40 })
+    ]);
+    expect(lines[0].baseDebitAmount).toBe(92);
+    expect(lines.map((line) => line.baseCreditAmount)).toEqual([0, 55.21, 36.81]);
+  });
 });
 
 type ParseResultLike = { success: true } | { success: false; error: { issues: { message: string }[] } };

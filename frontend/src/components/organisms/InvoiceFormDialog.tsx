@@ -19,7 +19,7 @@ import { FormField } from '@/components/molecules';
 import { useNomenclature } from '@/shared/hooks/useNomenclature';
 import { useLayoutStore } from '@/shared/stores/layout';
 import { serifFamily } from '@/shared/theme';
-import { BASE_CURRENCY, fixedRate } from '@/shared/utils/currency';
+import { fixedRate, rateHint } from '@/shared/utils/currency';
 import { useInvoiceMutations } from '@/features/invoices/useInvoiceMutations';
 import {
   invoiceFormSchema,
@@ -152,6 +152,7 @@ export function InvoiceFormDialog({
 
   const watchedCurrency = useWatch({ control, name: 'currencyCode' });
   const isRateFixed: boolean = fixedRate(watchedCurrency) !== null;
+  const rateText: string | null = rateHint(watchedCurrency, t);
 
   const watchedLines = useWatch({ control, name: 'lines' });
   const preview = useMemo(() => previewTotals(watchedLines ?? []), [watchedLines]);
@@ -367,9 +368,9 @@ export function InvoiceFormDialog({
               </Box>
             </Box>
 
-            {isRateFixed && watchedCurrency !== BASE_CURRENCY ? (
+            {rateText ? (
               <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                {t('common.fixedRateHint')}
+                {rateText}
               </Typography>
             ) : null}
 

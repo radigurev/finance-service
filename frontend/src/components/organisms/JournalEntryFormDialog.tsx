@@ -20,7 +20,7 @@ import { FormField } from '@/components/molecules';
 import { useNomenclature } from '@/shared/hooks/useNomenclature';
 import { useLayoutStore } from '@/shared/stores/layout';
 import { serifFamily } from '@/shared/theme';
-import { BASE_CURRENCY, fixedRate } from '@/shared/utils/currency';
+import { fixedRate, rateHint } from '@/shared/utils/currency';
 import { searchAccounts } from '@/features/accounts/api';
 import { useJournalMutations } from '@/features/journal/useJournalMutations';
 import {
@@ -398,12 +398,12 @@ export function JournalEntryFormDialog({
                       </IconButton>
                     </Box>
 
-                    {fixedRate(lineCurrency(index)) !== null && lineCurrency(index) !== BASE_CURRENCY ? (
+                    {rateHint(lineCurrency(index), t) ? (
                       <Typography
                         variant="caption"
                         sx={{ flex: '1 1 100%', color: 'text.secondary' }}
                       >
-                        {t('common.fixedRateHint')}
+                        {rateHint(lineCurrency(index), t)}
                       </Typography>
                     ) : null}
                   </Box>

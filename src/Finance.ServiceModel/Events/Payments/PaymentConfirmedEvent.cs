@@ -61,7 +61,7 @@ public sealed record PaymentConfirmedEvent : IFinanceEvent
     /// <summary>The rate at <see cref="PaymentDate"/>.</summary>
     public required decimal ExchangeRate { get; init; }
 
-    /// <summary>The base-currency value of <see cref="Amount"/> (reporting only; NOT what is posted in v1).</summary>
+    /// <summary>The base-currency value of <see cref="Amount"/>; the ledger books the same amount.</summary>
     public required decimal BaseAmount { get; init; }
 
     /// <summary>The date the cash moved; the Journal side uses it as the entry date.</summary>

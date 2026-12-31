@@ -79,8 +79,8 @@ type ConvertibleLine = Pick<
 >;
 
 /**
- * Adds the base-currency amounts to the lines. When one currency balances, the cents left by the
- * rounding go one each on the side with more lines, largest first, as the server does.
+ * Adds the base-currency amounts to the lines. When the lines have one currency and one rate and
+ * balance, the cents left by the rounding go one each on the side with more lines, largest first.
  */
 export function withBaseAmounts<T extends ConvertibleLine>(
   lines: T[]
@@ -96,8 +96,12 @@ export function withBaseAmounts<T extends ConvertibleLine>(
 
   const sum = (pick: (line: (typeof converted)[number]) => number): number =>
     roundMoney(converted.reduce((total, line) => total + (Number(pick(line)) || 0), 0));
-  const isOneCurrency = lines.every((line) => line.currencyCode === lines[0].currencyCode);
-  if (!isOneCurrency || sum((line) => line.debitAmount) !== sum((line) => line.creditAmount)) {
+  const isOneRate = lines.every(
+    (line) =>
+      line.currencyCode === lines[0].currencyCode &&
+      Number(line.exchangeRate) === Number(lines[0].exchangeRate)
+  );
+  if (!isOneRate || sum((line) => line.debitAmount) !== sum((line) => line.creditAmount)) {
     return converted;
   }
 

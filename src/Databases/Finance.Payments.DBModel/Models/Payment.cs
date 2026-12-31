@@ -65,11 +65,7 @@ public sealed class Payment
     /// <summary>The rate at <see cref="PaymentDate"/>; exactly <c>1.000000</c> for a base-currency payment.</summary>
     public decimal ExchangeRate { get; set; }
 
-    /// <summary>
-    /// The base-currency value of <see cref="Amount"/>, computed as the country-rounded
-    /// <c>Amount × ExchangeRate</c>. Stored for reporting and for the SDD-PAY-002 realized-FX computation —
-    /// it is NOT what is posted to the general ledger in v1 (SDD-PAY-001 §2.5, §2.8).
-    /// </summary>
+    /// <summary>The value of <see cref="Amount"/> converted by the country strategy; the ledger books the same amount (SDD-PAY-001 §2.5, §2.8).</summary>
     public decimal BaseAmount { get; set; }
 
     /// <summary>

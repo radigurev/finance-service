@@ -155,6 +155,7 @@ describe('InvoiceFormDialog (SDD-UI-FIN-001 §2.4, §2.5)', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByPlaceholderText('Counterparty id'), 'cp-9');
     await pickCurrency(user, dialog, 'USD');
+    expect(within(dialog).getByText('Rate: how many EUR for 1 USD.')).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText(/^Description/), 'Widget');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 

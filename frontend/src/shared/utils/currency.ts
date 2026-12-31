@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+
 /** The currency finance books in. The server stays the authority (SDD-CTRY-001 §2.4). */
 export const BASE_CURRENCY = 'EUR';
 
@@ -11,6 +13,16 @@ export function fixedRate(currencyCode: string): number | null {
     return 1;
   }
   return currencyCode === LEV ? EURO_PER_LEV : null;
+}
+
+/** The text under a rate field: the official rate of BGN, or which way round a rate is typed. */
+export function rateHint(currencyCode: string, t: TFunction): string | null {
+  if (!currencyCode || currencyCode === BASE_CURRENCY) {
+    return null;
+  }
+  return fixedRate(currencyCode) === null
+    ? t('common.rateHint', { base: BASE_CURRENCY, currency: currencyCode })
+    : t('common.fixedRateHint');
 }
 
 /** Converts an amount to the base currency like the server: BGN is divided, the rest is multiplied. */

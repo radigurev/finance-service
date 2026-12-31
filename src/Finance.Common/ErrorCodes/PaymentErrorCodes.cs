@@ -59,7 +59,7 @@ public static class PaymentErrorCodes
     public const string INVALID_PAYMENT_BANK_REFERENCE = nameof(INVALID_PAYMENT_BANK_REFERENCE);
 
     /// <summary>
-    /// The stored base amount does not equal the rounded <c>Amount × ExchangeRate</c>. Defensive: the
+    /// The stored base amount does not equal the converted <c>Amount</c>. Defensive: the
     /// service always recomputes the base amount first, so this is unreachable through the v1 paths and is
     /// retained as defense-in-depth (SDD-PAY-001 §3.2, §4).
     /// </summary>
