@@ -125,7 +125,7 @@ public sealed class CreateInvoiceRequestValidatorTests
 
         // Assert
         Assert.That(
-            result.Errors.Any(error => error.ErrorCode == CommonErrorCodes.EXCHANGE_RATE_REQUIRED),
+            result.Errors.Any(error => error.ErrorMessage == CommonErrorCodes.EXCHANGE_RATE_REQUIRED),
             Is.EqualTo(expected));
     }
 
@@ -144,7 +144,7 @@ public sealed class CreateInvoiceRequestValidatorTests
 
         // Assert
         Assert.That(
-            result.Errors.Select(error => error.ErrorCode),
+            result.Errors.Select(error => error.ErrorMessage),
             Has.Member(CommonErrorCodes.CURRENCY_NOT_ALLOWED));
     }
 

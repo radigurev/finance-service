@@ -41,7 +41,8 @@ public sealed class UpdateInvoiceRequestValidator : AbstractValidator<UpdateInvo
         RuleFor(request => request.ExchangeRate)
             .NotNull()
             .When(request => NeedsExchangeRate(countryStrategy, request.CurrencyCode))
-            .WithErrorCode(CommonErrorCodes.EXCHANGE_RATE_REQUIRED);
+            .WithErrorCode(CommonErrorCodes.EXCHANGE_RATE_REQUIRED)
+            .WithMessage(CommonErrorCodes.EXCHANGE_RATE_REQUIRED);
 
         RuleFor(request => request.ExchangeRate)
             .Must(rate => rate > 0m)

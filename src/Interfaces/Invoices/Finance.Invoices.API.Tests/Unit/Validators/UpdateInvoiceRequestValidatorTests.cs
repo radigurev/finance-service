@@ -37,7 +37,7 @@ public sealed class UpdateInvoiceRequestValidatorTests
 
         // Assert
         Assert.That(
-            result.Errors.Any(error => error.ErrorCode == CommonErrorCodes.EXCHANGE_RATE_REQUIRED),
+            result.Errors.Any(error => error.ErrorMessage == CommonErrorCodes.EXCHANGE_RATE_REQUIRED),
             Is.EqualTo(expected));
     }
 }

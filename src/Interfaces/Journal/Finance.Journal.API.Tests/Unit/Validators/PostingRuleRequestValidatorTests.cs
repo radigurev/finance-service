@@ -260,7 +260,9 @@ public sealed class PostingRuleRequestValidatorTests
         ValidationResult result = validator.Validate(BuildApplyRequest());
 
         // Assert
-        Assert.That(ErrorCodes(result), Does.Contain(CommonErrorCodes.CURRENCY_NOT_ALLOWED));
+        Assert.That(
+            result.Errors.Select(failure => failure.ErrorMessage),
+            Does.Contain(CommonErrorCodes.CURRENCY_NOT_ALLOWED));
     }
 
     private static CreatePostingRuleRequest BuildCreateRequest(string ruleKey)

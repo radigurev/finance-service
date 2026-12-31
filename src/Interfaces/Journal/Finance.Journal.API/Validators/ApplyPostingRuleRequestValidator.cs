@@ -31,7 +31,8 @@ public sealed class ApplyPostingRuleRequestValidator : AbstractValidator<ApplyPo
             .NotEmpty().WithErrorCode(JournalErrorCodes.INVALID_LINE_CURRENCY)
             .Length(3).WithErrorCode(JournalErrorCodes.INVALID_LINE_CURRENCY)
             .Must((request, currencyCode) => country.IsCurrencyAllowed(currencyCode, request.EntryDate))
-            .WithErrorCode(CommonErrorCodes.CURRENCY_NOT_ALLOWED);
+            .WithErrorCode(CommonErrorCodes.CURRENCY_NOT_ALLOWED)
+            .WithMessage(CommonErrorCodes.CURRENCY_NOT_ALLOWED);
 
         RuleFor(request => request.EntryDate)
             .Must(date => date != default)

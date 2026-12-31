@@ -33,7 +33,8 @@ public sealed class CreateInvoiceRequestValidator : AbstractValidator<CreateInvo
             .Matches("^[A-Z]{3}$")
             .WithErrorCode(InvoiceErrorCodes.INVALID_INVOICE_CURRENCY)
             .Must((request, currencyCode) => countryStrategy.IsCurrencyAllowed(currencyCode, request.IssueDate))
-            .WithErrorCode(CommonErrorCodes.CURRENCY_NOT_ALLOWED);
+            .WithErrorCode(CommonErrorCodes.CURRENCY_NOT_ALLOWED)
+            .WithMessage(CommonErrorCodes.CURRENCY_NOT_ALLOWED);
 
         RuleFor(request => request.IssueDate)
             .Must(date => date != default)
@@ -50,7 +51,8 @@ public sealed class CreateInvoiceRequestValidator : AbstractValidator<CreateInvo
         RuleFor(request => request.ExchangeRate)
             .NotNull()
             .When(request => NeedsExchangeRate(countryStrategy, request.CurrencyCode))
-            .WithErrorCode(CommonErrorCodes.EXCHANGE_RATE_REQUIRED);
+            .WithErrorCode(CommonErrorCodes.EXCHANGE_RATE_REQUIRED)
+            .WithMessage(CommonErrorCodes.EXCHANGE_RATE_REQUIRED);
 
         RuleFor(request => request.ExchangeRate)
             .Must(rate => rate > 0m)

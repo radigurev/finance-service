@@ -124,6 +124,7 @@ describe('JournalEntryFormDialog (SDD-UI-001 §2.13)', () => {
 
     const save = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' });
     expect(save).toBeEnabled();
+    expect(screen.queryByText('-0.00')).not.toBeInTheDocument();
     await user.click(save);
 
     await waitFor(() => expect(updateJournalEntryMock).toHaveBeenCalled());

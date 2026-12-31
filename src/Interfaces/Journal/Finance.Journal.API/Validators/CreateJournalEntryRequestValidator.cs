@@ -28,8 +28,12 @@ public sealed class CreateJournalEntryRequestValidator : AbstractValidator<Creat
             .WithErrorCode(JournalErrorCodes.MIN_TWO_LINES_REQUIRED);
 
         RuleForEach(request => request.Lines)
-            .SetValidator(new JournalEntryLineRequestValidator())
+            .SetValidator(new JournalEntryLineRequestValidator());
+
+        RuleForEach(request => request.Lines)
+            .Cascade(CascadeMode.Stop)
             .Must((request, line) => country.IsCurrencyAllowed(line.CurrencyCode, request.EntryDate))
-            .WithErrorCode(CommonErrorCodes.CURRENCY_NOT_ALLOWED);
+            .WithErrorCode(CommonErrorCodes.CURRENCY_NOT_ALLOWED)
+            .WithMessage(CommonErrorCodes.CURRENCY_NOT_ALLOWED);
     }
 }

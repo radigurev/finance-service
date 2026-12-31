@@ -71,8 +71,9 @@ public sealed class JournalRequestValidatorTests
         {
             Assert.That(result.IsValid, Is.EqualTo(expected));
             Assert.That(
-                result.Errors.Any(failure => failure.ErrorCode == CommonErrorCodes.CURRENCY_NOT_ALLOWED),
-                Is.EqualTo(!expected));
+                result.Errors.Count(failure => failure.ErrorMessage == CommonErrorCodes.CURRENCY_NOT_ALLOWED),
+                Is.EqualTo(expected ? 0 : 1),
+                "an entry with several lines in BGN is refused with one message");
         });
     }
 

@@ -149,7 +149,7 @@ export function JournalEntryFormDialog({
   const convertedLines = withBaseAmounts(watchedLines ?? []);
   const totalBaseDebit = convertedLines.reduce((sum, line) => sum + line.baseDebitAmount, 0);
   const totalBaseCredit = convertedLines.reduce((sum, line) => sum + line.baseCreditAmount, 0);
-  const difference = Math.round((totalBaseDebit - totalBaseCredit) * 100) / 100;
+  const difference = (Math.round(totalBaseDebit * 100) - Math.round(totalBaseCredit * 100)) / 100;
   const isBalanced = difference === 0 && totalBaseDebit > 0;
 
   async function onSubmit(values: JournalFormValues) {
