@@ -42,7 +42,7 @@ public sealed class HttpContextCurrentUserAccessorTests
         Assert.That(username, Is.EqualTo("system"));
     }
 
-    /// <summary>Calls <c>GetUsername</c> on the accessor of one service; the six classes share no interface.</summary>
+    /// <summary>Calls <c>GetUsername</c> on the accessor of one service.</summary>
     private static string? GetUsername(Type accessorType, HttpContext? request)
     {
         Mock<IHttpContextAccessor> httpContextAccessor = new();

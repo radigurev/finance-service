@@ -66,12 +66,13 @@ None.
 ## 11. Rollout
 
 1. Deploy the six services, in any order. There is no migration.
-2. Check it: change a payment as a signed-in user. `SELECT TOP 1 Username FROM finance_payments.audit.OperationsEvents ORDER BY Id DESC` returns that user's name.
+2. Check it: edit a draft payment as a signed-in user. `SELECT TOP 1 Username FROM finance_payments.audit.OperationsEvents WHERE EventType = 'PaymentUpdated' ORDER BY Id DESC` returns that user's name. Without the filter the newest entry can be one that a service wrote by itself, with `system`.
 
 ## 12. Risks
 
 - A service that still runs the old version keeps writing `system`.
 - If auth-service renames the claim, the entries say `system` again, without an error.
+- A user named `system` could not be told apart from a service (SDD-AUDIT-001 §7).
 
 ## 13. Open Questions
 

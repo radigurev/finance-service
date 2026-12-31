@@ -83,7 +83,7 @@ The persisted `OperationsEvent` entity (schema `audit`, INSERT-only) MUST carry:
 
 **Who made the change (MUST — CHG-FIX-011):**
 - In a user's request a service MUST record the name of the signed-in user in `Username`, taken from the access token (SDD-INT-AUTH-001 §2.7).
-- Without a user's request, for example in an event consumer, a service MUST record `system`. The user whose action caused a Finance event is named on the audit entry of the document that sent it, for example `InvoiceConfirmed`.
+- Without a user's request, for example in an event consumer, a service MUST record `system`. The user is named on the audit entry of the invoice or payment where the chain began, for example `InvoiceConfirmed`, `PaymentConfirmed` or `PaymentAllocated`. The journal entry of an invoice or payment leads there through `SourceDocumentType` and `SourceDocumentId`; the one of an exchange difference names the payment in its description.
 
 ### 2.4 Write semantics (MUST)
 - `IAuditService.RecordAsync` MUST write the `OperationsEvent` into the ambient `IAuditDbContext` inside the SAME EF Core transaction as the change it describes. Either both commit or neither does.
@@ -157,3 +157,4 @@ Batch-3 unit tests live in `src/Infrastructure/Finance.Infrastructure.Tests`. EF
 - Tamper-proof hash chain (Merkle DAG) — adopt only if regulators ask. Implementation cost is significant.
 - Cross-system audit correlation: when a Warehouse `GoodsReceiptCompletedEvent` triggers a Finance Purchase Invoice creation, the Finance audit row references the Warehouse event by `CorrelationId` and `EventId` — but Warehouse's audit is separately stored. Decide if a joint Grafana panel suffices.
 - **`UserId` is the empty GUID on every entry (found on 2026-12-31).** The user id in the access token is a whole number, and `UserId` is a GUID. The same holds for the user columns of the documents, such as `CreatedBy` and `ConfirmedBy`. `Username` identifies the person, because it is unique and cannot be changed. Storing the id needs a change of `AuditEntry` and of six databases (§5).
+- **A user named `system` could not be told apart from a service (found on 2026-12-31).** auth-service accepts this user name; nobody has it today. Refusing it is a change in auth-service.
