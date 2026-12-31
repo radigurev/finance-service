@@ -28,6 +28,7 @@ DECLARE @EventType NVARCHAR(100) = N'BaseCurrencyConverted';
 DECLARE @UserId UNIQUEIDENTIFIER = '00000000-0000-0000-0000-000000000000';
 DECLARE @CorrelationId NVARCHAR(100) = CONVERT(NVARCHAR(36), NEWID());
 DECLARE @Reason NVARCHAR(1000) = N'CHG-FEAT-001: stored base amounts converted from BGN to EUR at 1.95583';
+DECLARE @UnbalancedEntryId UNIQUEIDENTIFIER, @Message NVARCHAR(400);
 
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -142,13 +143,18 @@ BEGIN TRY
     INNER JOIN [Candidates] AS [candidate] ON [candidate].[Id] = [line].[Id]
     WHERE [candidate].[Position] = 1;
 
-    IF EXISTS (SELECT [line].[JournalEntryId]
-               FROM [finance_journal].[journal].[JournalEntryLines] AS [line]
-               INNER JOIN [finance_journal].[journal].[JournalEntries] AS [entry] ON [entry].[Id] = [line].[JournalEntryId]
-               WHERE [entry].[BaseCurrencyCode] = N'BGN'
-               GROUP BY [line].[JournalEntryId]
-               HAVING SUM([line].[BaseDebitAmount]) <> SUM([line].[BaseCreditAmount]))
-        THROW 51002, N'A converted journal entry is out of balance. Nothing was changed.', 1;
+    SELECT TOP (1) @UnbalancedEntryId = [line].[JournalEntryId]
+    FROM [finance_journal].[journal].[JournalEntryLines] AS [line]
+    INNER JOIN [finance_journal].[journal].[JournalEntries] AS [entry] ON [entry].[Id] = [line].[JournalEntryId]
+    WHERE [entry].[BaseCurrencyCode] = N'BGN'
+    GROUP BY [line].[JournalEntryId]
+    HAVING SUM([line].[BaseDebitAmount]) <> SUM([line].[BaseCreditAmount]);
+
+    IF @UnbalancedEntryId IS NOT NULL
+    BEGIN
+        SET @Message = CONCAT(N'The converted journal entry ', @UnbalancedEntryId, N' is out of balance. Nothing was changed.');
+        THROW 51002, @Message, 1;
+    END;
 
     -- =============================================
     -- Table: JournalEntries
