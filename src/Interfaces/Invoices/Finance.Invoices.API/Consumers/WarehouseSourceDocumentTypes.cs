@@ -10,6 +10,9 @@ public static class WarehouseSourceDocumentTypes
     /// <summary>A goods-receipt source document (→ draft purchase invoice).</summary>
     public const string GoodsReceipt = "GoodsReceipt";
 
+    /// <summary>A goods-receipt line accepted after its receipt was completed (→ draft purchase invoice).</summary>
+    public const string GoodsReceiptLine = "GoodsReceiptLine";
+
     /// <summary>A shipment source document (→ draft sale invoice).</summary>
     public const string Shipment = "Shipment";
 

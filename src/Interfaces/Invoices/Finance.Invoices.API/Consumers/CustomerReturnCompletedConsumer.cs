@@ -43,13 +43,16 @@ public sealed class CustomerReturnCompletedConsumer : WarehouseInvoiceConsumerBa
         CustomerReturnCompletedEvent message,
         CancellationToken cancellationToken)
     {
-        if (message.OriginatingShipmentId is not { } shipmentId || shipmentId == Guid.Empty)
+        if (message.ShipmentId is not { } shipmentId)
         {
             return null;
         }
 
         InvoiceDto? originatingSale = await _invoices
-            .FindBySourceDocumentAsync(WarehouseSourceDocumentTypes.Shipment, shipmentId, cancellationToken)
+            .FindBySourceDocumentAsync(
+                WarehouseSourceDocumentTypes.Shipment,
+                WarehouseIds.ForDocument(shipmentId),
+                cancellationToken)
             .ConfigureAwait(false);
 
         return originatingSale?.Id;

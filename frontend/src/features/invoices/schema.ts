@@ -20,10 +20,12 @@ export const invoiceLineSchema = z.object({
     .max(500, 'invoices.validation.lineDescriptionTooLong'),
   quantity: z
     .number({ invalid_type_error: 'invoices.validation.quantityPositive' })
-    .positive('invoices.validation.quantityPositive'),
+    .positive('invoices.validation.quantityPositive')
+    .refine((value) => hasScale(value, 4), 'invoices.validation.quantityScale'),
   unitPrice: z
     .number({ invalid_type_error: 'invoices.validation.unitPriceNonNegative' })
-    .min(0, 'invoices.validation.unitPriceNonNegative'),
+    .min(0, 'invoices.validation.unitPriceNonNegative')
+    .refine((value) => hasScale(value, 6), 'invoices.validation.unitPriceScale'),
   taxRate: z
     .number({ invalid_type_error: 'invoices.validation.taxRateNonNegative' })
     .min(0, 'invoices.validation.taxRateNonNegative')

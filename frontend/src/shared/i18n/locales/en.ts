@@ -230,7 +230,9 @@ export const en = {
       lineDescriptionRequired: 'A line description is required.',
       lineDescriptionTooLong: 'The line description must be 500 characters or fewer.',
       quantityPositive: 'The quantity must be greater than zero.',
+      quantityScale: 'The quantity can have at most four decimal places.',
       unitPriceNonNegative: 'The unit price cannot be negative.',
+      unitPriceScale: 'The unit price can have at most six decimal places.',
       taxRateNonNegative: 'The tax rate cannot be negative.',
       cancelReasonRequired: 'A reason is required to cancel an invoice.'
     }

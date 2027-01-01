@@ -428,7 +428,7 @@ export function InvoiceFormDialog({
                               value={field.value}
                               error={Boolean(errors.lines?.[index]?.quantity)}
                               onChange={(e) => field.onChange(Number(e.target.value))}
-                              inputProps={{ min: 0, step: '0.001' }}
+                              inputProps={{ min: 0, step: '0.0001' }}
                             />
                           </FormField>
                         )}
@@ -450,7 +450,7 @@ export function InvoiceFormDialog({
                               value={field.value}
                               error={Boolean(errors.lines?.[index]?.unitPrice)}
                               onChange={(e) => field.onChange(Number(e.target.value))}
-                              inputProps={{ min: 0, step: '0.01' }}
+                              inputProps={{ min: 0, step: '0.000001' }}
                             />
                           </FormField>
                         )}

@@ -123,8 +123,8 @@ public sealed class Invoice
     public Guid? SourceDocumentId { get; set; }
 
     /// <summary>
-    /// The Warehouse source-document type (<c>GoodsReceipt</c>/<c>Shipment</c>/<c>CustomerReturn</c>/
-    /// <c>SupplierReturn</c>) this draft was materialized from, or <c>null</c> for a manually created
+    /// The Warehouse source-document type (<c>GoodsReceipt</c>/<c>GoodsReceiptLine</c>/<c>Shipment</c>/
+    /// <c>CustomerReturn</c>/<c>SupplierReturn</c>) this draft was materialized from, or <c>null</c> for a manually created
     /// invoice (SDD-INT-WH-001 §2.1.4, §2.2).
     /// </summary>
     public string? SourceDocumentType { get; set; }

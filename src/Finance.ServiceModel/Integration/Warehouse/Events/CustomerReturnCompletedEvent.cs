@@ -1,42 +1,41 @@
+using MassTransit;
+
 namespace Finance.ServiceModel.Integration.Warehouse.Events;
 
-/// <summary>
-/// Warehouse Fulfillment event published when a customer return has been processed (SDD-INT-WH-001 §2.2).
-/// Finance's <c>CustomerReturnCompletedConsumer</c> turns it into a draft <b>Credit Note</b>
-/// (counterparty = customer). Where <see cref="OriginatingShipmentId"/> references the originating sale and a
-/// matching Finance sale invoice exists, the consumer populates the <c>CorrectsInvoiceId</c> linkage;
-/// otherwise the Credit Note is created standalone and the operator links it on review (SDD-INT-WH-001 §2.6).
-/// This is a <b>Warehouse-owned</b> contract mirrored locally; Finance binds only to the fields it depends
-/// on and tolerates additional Warehouse fields it does not consume (forward-compatible).
-/// </summary>
+/// <summary>Warehouse's <c>CustomerReturnReceivedEvent</c>, which becomes a draft credit note (SDD-INT-WH-001 §2.2).</summary>
+[MessageUrn("Warehouse.ServiceModel.Events:CustomerReturnReceivedEvent")]
+[EntityName("Warehouse.ServiceModel.Events:CustomerReturnReceivedEvent")]
 public sealed record CustomerReturnCompletedEvent : IWarehouseDocumentEvent
 {
-    /// <inheritdoc />
-    public required Guid MessageId { get; init; }
+    /// <summary>The Warehouse number of the customer return.</summary>
+    public required int CustomerReturnId { get; init; }
+
+    /// <summary>The document number of the customer return.</summary>
+    public required string CustomerReturnNumber { get; init; }
+
+    /// <summary>The moment the return was received, in UTC.</summary>
+    public required DateTime ReceivedAtUtc { get; init; }
+
+    /// <summary>The Warehouse number of the customer.</summary>
+    public required int CustomerId { get; init; }
 
     /// <inheritdoc />
-    public required string CorrelationId { get; init; }
+    public string? CurrencyCode { get; init; }
+
+    /// <summary>The Warehouse number of the shipment of the original order, or <c>null</c> when there is none.</summary>
+    public int? ShipmentId { get; init; }
 
     /// <inheritdoc />
-    public required DateTimeOffset OccurredAt { get; init; }
-
-    /// <inheritdoc />
-    public required Guid SourceDocumentId { get; init; }
-
-    /// <inheritdoc />
-    public required Guid CounterpartyId { get; init; }
-
-    /// <inheritdoc />
-    public required string CurrencyCode { get; init; }
+    public string? CorrelationId { get; init; }
 
     /// <inheritdoc />
     public required IReadOnlyList<WarehouseDocumentLine> Lines { get; init; }
 
-    /// <summary>
-    /// The Warehouse identifier of the originating shipment / sale this return corrects, when known. The
-    /// consumer uses it to find a matching Finance sale invoice (by its <c>SourceDocumentId</c>) and link the
-    /// Credit Note via <c>CorrectsInvoiceId</c>; when absent or unmatched the Credit Note is standalone
-    /// (SDD-INT-WH-001 §2.2, §2.6).
-    /// </summary>
-    public Guid? OriginatingShipmentId { get; init; }
+    int IWarehouseDocumentEvent.DocumentId => CustomerReturnId;
+
+    string IWarehouseDocumentEvent.DocumentNumber => CustomerReturnNumber;
+
+    DateTime IWarehouseDocumentEvent.OccurredAtUtc => ReceivedAtUtc;
+
+    int? IWarehouseDocumentEvent.CounterpartyId => CustomerId;
 }

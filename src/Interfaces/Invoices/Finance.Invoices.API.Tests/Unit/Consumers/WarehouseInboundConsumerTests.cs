@@ -1,5 +1,6 @@
 using Finance.Common.Enums;
 using Finance.Common.ErrorCodes;
+using Finance.Country.BG;
 using Finance.Invoices.API.Consumers;
 using Finance.Invoices.API.Interfaces;
 using Finance.Invoices.API.Tests.Builders;
@@ -15,7 +16,7 @@ using NUnit.Framework;
 namespace Finance.Invoices.API.Tests.Unit.Consumers;
 
 /// <summary>
-/// Unit tests for the four Warehouse inbound consumers and the shared
+/// Unit tests for the Warehouse inbound consumers and the shared
 /// <see cref="Finance.Invoices.API.Services.WarehouseInvoiceDraftFactory"/> (SDD-INT-WH-001 §6.1, §6.3).
 /// They run the REAL consumers over the REAL factory and REAL <c>InvoiceService</c> on a SQLite in-memory
 /// context, proving each event maps to the right draft document via the SAME SDD-INV-001 create path, stamps
@@ -37,8 +38,9 @@ public sealed class WarehouseInboundConsumerTests
     public void SetUp()
     {
         _scope = SqliteInvoicesDbContextFactory.Create();
-        _invoices = InvoiceServiceTestHarness.Build(_scope.Context);
-        _harness = WarehouseConsumerTestHarness.Build(_invoices);
+        BulgariaStrategy country = new();
+        _invoices = InvoiceServiceTestHarness.Build(_scope.Context, country);
+        _harness = WarehouseConsumerTestHarness.Build(_invoices, country);
     }
 
     /// <summary>Disposes the SQLite scope after each test.</summary>
@@ -55,9 +57,8 @@ public sealed class WarehouseInboundConsumerTests
     public async Task GoodsReceiptCompleted_CreatesDraftPurchaseInvoice_WithSupplierAndLines()
     {
         // Arrange
-        Guid supplier = Guid.NewGuid();
         GoodsReceiptCompletedEvent @event = WarehouseEventBuilder.Create()
-            .WithCounterpartyId(supplier)
+            .WithCounterpartyId(42)
             .WithLines(WarehouseDocumentLineBuilder.Create().WithQuantity(2m).WithUnitPrice(50m).Build())
             .BuildGoodsReceipt();
 
@@ -70,7 +71,7 @@ public sealed class WarehouseInboundConsumerTests
         {
             Assert.That(draft.DocumentType, Is.EqualTo(InvoiceDocumentType.PurchaseInvoice));
             Assert.That(draft.Direction, Is.EqualTo(InvoiceDirection.AP));
-            Assert.That(draft.CounterpartyId, Is.EqualTo(supplier));
+            Assert.That(draft.CounterpartyId, Is.EqualTo(WarehouseIds.ForSupplier(42)));
             Assert.That(draft.Lines, Has.Count.EqualTo(1));
             Assert.That(draft.Status, Is.EqualTo(InvoiceStatus.Draft));
         });
@@ -81,9 +82,8 @@ public sealed class WarehouseInboundConsumerTests
     public async Task ShipmentCompleted_CreatesDraftSaleInvoice_WithCustomerAndLines()
     {
         // Arrange
-        Guid customer = Guid.NewGuid();
         ShipmentCompletedEvent @event = WarehouseEventBuilder.Create()
-            .WithCounterpartyId(customer)
+            .WithCounterpartyId(42)
             .BuildShipment();
 
         // Act
@@ -95,7 +95,7 @@ public sealed class WarehouseInboundConsumerTests
         {
             Assert.That(draft.DocumentType, Is.EqualTo(InvoiceDocumentType.SaleInvoice));
             Assert.That(draft.Direction, Is.EqualTo(InvoiceDirection.AR));
-            Assert.That(draft.CounterpartyId, Is.EqualTo(customer));
+            Assert.That(draft.CounterpartyId, Is.EqualTo(WarehouseIds.ForCustomer(42)));
         });
     }
 
@@ -104,9 +104,8 @@ public sealed class WarehouseInboundConsumerTests
     public async Task CustomerReturnCompleted_CreatesDraftCreditNote_WithCustomerAndLines()
     {
         // Arrange
-        Guid customer = Guid.NewGuid();
         CustomerReturnCompletedEvent @event = WarehouseEventBuilder.Create()
-            .WithCounterpartyId(customer)
+            .WithCounterpartyId(42)
             .BuildCustomerReturn();
 
         // Act
@@ -117,7 +116,7 @@ public sealed class WarehouseInboundConsumerTests
         Assert.Multiple(() =>
         {
             Assert.That(draft.DocumentType, Is.EqualTo(InvoiceDocumentType.CreditNote));
-            Assert.That(draft.CounterpartyId, Is.EqualTo(customer));
+            Assert.That(draft.CounterpartyId, Is.EqualTo(WarehouseIds.ForCustomer(42)));
         });
     }
 
@@ -126,9 +125,8 @@ public sealed class WarehouseInboundConsumerTests
     public async Task SupplierReturnShipped_CreatesDraftDebitNote_WithSupplierAndLines()
     {
         // Arrange
-        Guid supplier = Guid.NewGuid();
         SupplierReturnShippedEvent @event = WarehouseEventBuilder.Create()
-            .WithCounterpartyId(supplier)
+            .WithCounterpartyId(42)
             .BuildSupplierReturn();
 
         // Act
@@ -140,7 +138,7 @@ public sealed class WarehouseInboundConsumerTests
         {
             Assert.That(draft.DocumentType, Is.EqualTo(InvoiceDocumentType.DebitNote));
             Assert.That(draft.Direction, Is.EqualTo(InvoiceDirection.AR));
-            Assert.That(draft.CounterpartyId, Is.EqualTo(supplier));
+            Assert.That(draft.CounterpartyId, Is.EqualTo(WarehouseIds.ForSupplier(42)));
         });
     }
 
@@ -182,9 +180,8 @@ public sealed class WarehouseInboundConsumerTests
     public async Task Consumer_PersistsSourceDocumentIdAndType_ForTraceabilityAndDedupe()
     {
         // Arrange
-        Guid sourceDocumentId = Guid.NewGuid();
         GoodsReceiptCompletedEvent @event = WarehouseEventBuilder.Create()
-            .WithSourceDocumentId(sourceDocumentId)
+            .WithDocumentId(2026)
             .BuildGoodsReceipt();
 
         // Act
@@ -194,7 +191,7 @@ public sealed class WarehouseInboundConsumerTests
         Invoice draft = await SingleInvoiceAsync();
         Assert.Multiple(() =>
         {
-            Assert.That(draft.SourceDocumentId, Is.EqualTo(sourceDocumentId));
+            Assert.That(draft.SourceDocumentId, Is.EqualTo(WarehouseIds.ForDocument(2026)));
             Assert.That(draft.SourceDocumentType, Is.EqualTo(WarehouseSourceDocumentTypes.GoodsReceipt));
         });
     }
@@ -225,7 +222,7 @@ public sealed class WarehouseInboundConsumerTests
     {
         // Arrange — an originating shipment id that matches no Finance invoice.
         CustomerReturnCompletedEvent @event = WarehouseEventBuilder.Create()
-            .WithOriginatingShipmentId(Guid.NewGuid())
+            .WithShipmentId(9999)
             .BuildCustomerReturn();
 
         // Act
@@ -238,6 +235,43 @@ public sealed class WarehouseInboundConsumerTests
             Assert.That(draft.DocumentType, Is.EqualTo(InvoiceDocumentType.CreditNote));
             Assert.That(draft.CorrectsInvoiceId, Is.Null);
         });
+    }
+
+    /// <summary>A customer return is linked to the sale invoice of its shipment (§2.2, §6.1).</summary>
+    [Test]
+    public async Task CustomerReturnCompleted_MatchingShipmentInvoice_LinksCreditNote()
+    {
+        // Arrange
+        await _harness.ConsumeAsync(WarehouseEventBuilder.Create().WithDocumentId(2007).BuildShipment());
+        CustomerReturnCompletedEvent @event = WarehouseEventBuilder.Create()
+            .WithDocumentId(2003)
+            .WithShipmentId(2007)
+            .BuildCustomerReturn();
+
+        // Act
+        await _harness.ConsumeAsync(@event);
+
+        // Assert
+        List<Invoice> invoices = await _scope.Context.Invoices.AsNoTracking().ToListAsync(CancellationToken.None);
+        Invoice sale = invoices.Single(invoice => invoice.DocumentType == InvoiceDocumentType.SaleInvoice);
+        Invoice creditNote = invoices.Single(invoice => invoice.DocumentType == InvoiceDocumentType.CreditNote);
+        Assert.That(creditNote.CorrectsInvoiceId, Is.EqualTo(sale.Id));
+    }
+
+    /// <summary>An accepted line gets a draft of its own only when its receipt was already completed (§2.2, §2.6, §6.1).</summary>
+    [TestCase(true, 1)]
+    [TestCase(false, 0)]
+    public async Task GoodsReceiptLineAccepted_CreatesDraftOnlyAfterCompletion(bool receiptCompleted, int expectedDrafts)
+    {
+        // Arrange
+        GoodsReceiptLineAcceptedEvent @event = WarehouseEventBuilder.Create()
+            .BuildGoodsReceiptLineAccepted(receiptCompleted);
+
+        // Act
+        await _harness.ConsumeAsync(@event);
+
+        // Assert
+        Assert.That(await _scope.Context.Invoices.CountAsync(CancellationToken.None), Is.EqualTo(expectedDrafts));
     }
 
     // ---- Failure handling & contract checks (SDD-INT-WH-001 §6.3) ----
@@ -254,13 +288,13 @@ public sealed class WarehouseInboundConsumerTests
         Assert.That(await _scope.Context.Invoices.CountAsync(CancellationToken.None), Is.Zero);
     }
 
-    /// <summary>A malformed (empty) counterparty is a permanent failure: acknowledged, no draft (§2.4, §6.3).</summary>
+    /// <summary>A missing counterparty is a permanent failure: acknowledged, no draft (§2.4, §6.3).</summary>
     [Test]
     public async Task Consumer_MalformedCounterparty_LogsAndAcknowledges_NoDraft()
     {
         // Arrange
         ShipmentCompletedEvent @event = WarehouseEventBuilder.Create()
-            .WithCounterpartyId(Guid.Empty)
+            .WithCounterpartyId(null)
             .BuildShipment();
 
         // Act & Assert
@@ -332,18 +366,18 @@ public sealed class WarehouseInboundConsumerTests
     [Test]
     public async Task Consumer_ToleratesUnknownWarehouseFields_DoesNotFail()
     {
-        // Arrange — a line with an omitted tax rate (the consumer defaults it) and a null description.
+        // Arrange — a line without the fields Warehouse may leave out.
         ShipmentCompletedEvent @event = WarehouseEventBuilder.Create()
             .WithLines(WarehouseDocumentLineBuilder.Create()
-                .WithTaxRate(null)
-                .WithDescription(null)
+                .WithUnitPrice(null)
+                .WithProduct(null, null)
                 .Build())
             .BuildShipment();
 
         // Act & Assert
         Assert.That(async () => await _harness.ConsumeAsync(@event), Throws.Nothing);
         Invoice draft = await SingleInvoiceAsync();
-        Assert.That(draft.Lines.Single().TaxRate, Is.EqualTo(_invoices.Country.StandardTaxRate));
+        Assert.That(draft.Lines.Single().TaxRate, Is.EqualTo(0.20m));
     }
 
     private async Task<Invoice> SingleInvoiceAsync()

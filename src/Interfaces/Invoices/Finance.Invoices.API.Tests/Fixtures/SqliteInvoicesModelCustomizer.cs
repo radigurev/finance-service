@@ -90,8 +90,8 @@ public sealed class SqliteInvoicesModelCustomizer : RelationalModelCustomizer
                 }
 
                 string? columnType = property.GetColumnType();
-                bool isRate = columnType is not null && columnType.Contains(",6", StringComparison.OrdinalIgnoreCase);
-                property.SetValueConverter(isRate ? RateConverter : AmountConverter);
+                bool isAmount = columnType is null || columnType.Contains(",2", StringComparison.OrdinalIgnoreCase);
+                property.SetValueConverter(isAmount ? AmountConverter : RateConverter);
                 property.SetColumnType(null);
             }
         }

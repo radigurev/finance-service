@@ -7,8 +7,9 @@ namespace Finance.Invoices.API.Validators;
 
 /// <summary>
 /// FluentValidation shape rules for a single <see cref="InvoiceLineRequest"/> (SDD-INV-001 §3.1): a strictly
-/// positive quantity, a non-negative unit price, and a tax rate the country recognizes (validated through
-/// <see cref="ICountryStrategy.IsValidTaxRate"/> so the core never hard-codes a VAT rate).
+/// positive quantity with at most four decimals, a non-negative unit price with at most six, and a tax rate the
+/// country recognizes (validated through <see cref="ICountryStrategy.IsValidTaxRate"/> so the core never
+/// hard-codes a VAT rate).
 /// </summary>
 public sealed class InvoiceLineRequestValidator : AbstractValidator<InvoiceLineRequest>
 {
@@ -20,10 +21,14 @@ public sealed class InvoiceLineRequestValidator : AbstractValidator<InvoiceLineR
 
         RuleFor(line => line.Quantity)
             .GreaterThan(0m)
+            .WithErrorCode(InvoiceErrorCodes.INVALID_INVOICE_LINE)
+            .PrecisionScale(18, 4, true)
             .WithErrorCode(InvoiceErrorCodes.INVALID_INVOICE_LINE);
 
         RuleFor(line => line.UnitPrice)
             .GreaterThanOrEqualTo(0m)
+            .WithErrorCode(InvoiceErrorCodes.INVALID_INVOICE_LINE)
+            .PrecisionScale(18, 6, true)
             .WithErrorCode(InvoiceErrorCodes.INVALID_INVOICE_LINE);
 
         RuleFor(line => line.TaxRate)

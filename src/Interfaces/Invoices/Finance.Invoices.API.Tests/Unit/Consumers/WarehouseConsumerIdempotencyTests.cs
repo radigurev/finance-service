@@ -1,4 +1,5 @@
 using Finance.Common.Enums;
+using Finance.Country.BG;
 using Finance.Infrastructure.Messaging.Filters;
 using Finance.Invoices.API.Consumers;
 using Finance.Invoices.API.Interfaces;
@@ -36,8 +37,9 @@ public sealed class WarehouseConsumerIdempotencyTests
     public void SetUp()
     {
         _scope = SqliteInvoicesDbContextFactory.Create();
-        _invoices = InvoiceServiceTestHarness.Build(_scope.Context);
-        _harness = WarehouseConsumerTestHarness.Build(_invoices);
+        BulgariaStrategy country = new();
+        _invoices = InvoiceServiceTestHarness.Build(_scope.Context, country);
+        _harness = WarehouseConsumerTestHarness.Build(_invoices, country);
     }
 
     /// <summary>Disposes the SQLite scope after each test.</summary>
@@ -81,16 +83,9 @@ public sealed class WarehouseConsumerIdempotencyTests
     [Test]
     public async Task Consumer_DistinctMessageIdSameSourceDocument_DoesNotCreateSecondDraft()
     {
-        // Arrange — two events sharing a source document but with different message ids.
-        Guid sourceDocumentId = Guid.NewGuid();
-        GoodsReceiptCompletedEvent first = WarehouseEventBuilder.Create()
-            .WithMessageId(Guid.NewGuid())
-            .WithSourceDocumentId(sourceDocumentId)
-            .BuildGoodsReceipt();
-        GoodsReceiptCompletedEvent second = WarehouseEventBuilder.Create()
-            .WithMessageId(Guid.NewGuid())
-            .WithSourceDocumentId(sourceDocumentId)
-            .BuildGoodsReceipt();
+        // Arrange — two messages about the same source document.
+        GoodsReceiptCompletedEvent first = WarehouseEventBuilder.Create().WithDocumentId(2026).BuildGoodsReceipt();
+        GoodsReceiptCompletedEvent second = WarehouseEventBuilder.Create().WithDocumentId(2026).BuildGoodsReceipt();
 
         // Act
         await _harness.ConsumeAsync(first);
@@ -100,24 +95,45 @@ public sealed class WarehouseConsumerIdempotencyTests
         Assert.That(await _scope.Context.Invoices.CountAsync(CancellationToken.None), Is.EqualTo(1));
     }
 
+    /// <summary>Each line accepted later gets one draft besides the draft of its receipt (§2.2, §6.2).</summary>
+    [Test]
+    public async Task Consumer_LinesAcceptedLater_GetOneDraftEach()
+    {
+        // Arrange — the first line has the same number as the receipt.
+        GoodsReceiptCompletedEvent receipt = WarehouseEventBuilder.Create().WithDocumentId(2026).BuildGoodsReceipt();
+        GoodsReceiptLineAcceptedEvent firstLine = WarehouseEventBuilder.Create()
+            .WithDocumentId(2026)
+            .BuildGoodsReceiptLineAccepted(receiptCompleted: true);
+        GoodsReceiptLineAcceptedEvent secondLine = WarehouseEventBuilder.Create()
+            .WithDocumentId(2069)
+            .BuildGoodsReceiptLineAccepted(receiptCompleted: true);
+
+        // Act
+        await _harness.ConsumeAsync(receipt);
+        await _harness.ConsumeAsync(firstLine);
+        await _harness.ConsumeAsync(secondLine);
+        await _harness.ConsumeAsync(secondLine);
+
+        // Assert
+        Assert.That(await _scope.Context.Invoices.CountAsync(CancellationToken.None), Is.EqualTo(3));
+    }
+
     /// <summary>A transient failure then a retry of the same source document yields exactly one draft (§2.4, §6.2).</summary>
     [Test]
     public async Task Consumer_TransientFailureThenRetry_CreatesExactlyOneDraft()
     {
         // Arrange — a factory that throws once (transient) then delegates to the real create path on retry.
-        Guid sourceDocumentId = Guid.NewGuid();
+        Guid messageId = Guid.NewGuid();
         WarehouseInvoiceDraftFactoryDecorator factory = new(_harness.Factory, throwOnFirstCall: true);
         Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer consumer = new(
             factory, NullLogger<Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer>.Instance);
-        GoodsReceiptCompletedEvent @event = WarehouseEventBuilder.Create()
-            .WithSourceDocumentId(sourceDocumentId)
-            .BuildGoodsReceipt();
+        GoodsReceiptCompletedEvent @event = WarehouseEventBuilder.Create().BuildGoodsReceipt();
 
         // Act — first delivery throws (MassTransit would retry); the retry succeeds.
         Assert.That(
-            async () => await consumer.Consume(ContextFor(@event, @event.MessageId)),
+            async () => await consumer.Consume(ContextFor(@event, messageId)),
             Throws.TypeOf<TimeoutException>());
-        await consumer.Consume(ContextFor(@event, @event.MessageId));
+        await consumer.Consume(ContextFor(@event, messageId));
 
         // Assert
         Assert.That(await _scope.Context.Invoices.CountAsync(CancellationToken.None), Is.EqualTo(1));

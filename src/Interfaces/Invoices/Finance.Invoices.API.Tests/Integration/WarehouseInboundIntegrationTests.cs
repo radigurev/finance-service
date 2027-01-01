@@ -1,4 +1,5 @@
 using Finance.IntegrationTesting;
+using Finance.Invoices.API.Consumers;
 using Finance.Invoices.DBModel;
 using Finance.ServiceModel.Integration.Warehouse.Events;
 using MassTransit;
@@ -50,14 +51,14 @@ public sealed class WarehouseInboundIntegrationTests
     public async Task GoodsReceiptCompleted_PublishedToBroker_CreatesExactlyOneDraftPurchaseInvoice()
     {
         // Arrange
-        GoodsReceiptCompletedEvent @event = BuildGoodsReceipt(Guid.NewGuid());
+        const int receiptId = 2026;
 
         // Act
-        await PublishAsync(@event);
-        await WaitForDraftAsync(@event.SourceDocumentId);
+        await PublishAsync(BuildGoodsReceipt(receiptId));
+        await WaitForDraftAsync(receiptId);
 
         // Assert
-        int count = await CountForSourceAsync(@event.SourceDocumentId);
+        int count = await CountForSourceAsync(receiptId);
         Assert.That(count, Is.EqualTo(1));
     }
 
@@ -66,19 +67,19 @@ public sealed class WarehouseInboundIntegrationTests
     public async Task Consumer_Replay_AfterDlqRecovery_DoesNotDoubleCreate()
     {
         // Arrange
-        Guid sourceDocumentId = Guid.NewGuid();
+        const int receiptId = 2026;
 
         // Act — publish the same source document twice (distinct message ids).
-        await PublishAsync(BuildGoodsReceipt(sourceDocumentId));
-        await PublishAsync(BuildGoodsReceipt(sourceDocumentId));
-        await WaitForDraftAsync(sourceDocumentId);
+        await PublishAsync(BuildGoodsReceipt(receiptId));
+        await PublishAsync(BuildGoodsReceipt(receiptId));
+        await WaitForDraftAsync(receiptId);
 
         // Assert
-        int count = await CountForSourceAsync(sourceDocumentId);
+        int count = await CountForSourceAsync(receiptId);
         Assert.That(count, Is.EqualTo(1));
     }
 
-    /// <summary>The four consumers are registered with the idempotency filter and retry policy.</summary>
+    /// <summary>The consumers are registered with the idempotency filter and retry policy.</summary>
     [Test]
     public void Consumers_RegisteredWithIdempotencyFilter_AndRetryPolicy()
     {
@@ -97,13 +98,14 @@ public sealed class WarehouseInboundIntegrationTests
         Type[] consumerTypes =
         [
             typeof(Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer),
+            typeof(Finance.Invoices.API.Consumers.GoodsReceiptLineAcceptedInvoiceConsumer),
             typeof(Finance.Invoices.API.Consumers.ShipmentCompletedConsumer),
             typeof(Finance.Invoices.API.Consumers.CustomerReturnCompletedConsumer),
             typeof(Finance.Invoices.API.Consumers.SupplierReturnShippedConsumer)
         ];
 
-        // Assert — exactly the four in-scope inbound consumers exist; no production/stock-movement consumer.
-        Assert.That(consumerTypes, Has.Length.EqualTo(4));
+        // Assert — exactly the in-scope inbound consumers exist; no production/stock-movement consumer.
+        Assert.That(consumerTypes, Has.Length.EqualTo(5));
     }
 
     private async Task PublishAsync<TEvent>(TEvent @event)
@@ -117,11 +119,11 @@ public sealed class WarehouseInboundIntegrationTests
         await bus.Publish(@event);
     }
 
-    private async Task WaitForDraftAsync(Guid sourceDocumentId)
+    private async Task WaitForDraftAsync(int receiptId)
     {
         for (int attempt = 0; attempt < 20; attempt++)
         {
-            if (await CountForSourceAsync(sourceDocumentId) > 0)
+            if (await CountForSourceAsync(receiptId) > 0)
             {
                 return;
             }
@@ -130,30 +132,30 @@ public sealed class WarehouseInboundIntegrationTests
         }
     }
 
-    private async Task<int> CountForSourceAsync(Guid sourceDocumentId)
+    private async Task<int> CountForSourceAsync(int receiptId)
     {
+        Guid sourceDocumentId = WarehouseIds.ForDocument(receiptId);
         using IServiceScope scope = _factory.Services.CreateScope();
         InvoicesDbContext db = scope.ServiceProvider.GetRequiredService<InvoicesDbContext>();
         return await db.Invoices.CountAsync(invoice => invoice.SourceDocumentId == sourceDocumentId);
     }
 
-    private static GoodsReceiptCompletedEvent BuildGoodsReceipt(Guid sourceDocumentId) => new()
+    private static GoodsReceiptCompletedEvent BuildGoodsReceipt(int receiptId) => new()
     {
-        MessageId = Guid.NewGuid(),
+        GoodsReceiptId = receiptId,
+        GoodsReceiptNumber = "GR-20261230-0009",
+        ReceivedAtUtc = DateTime.UtcNow,
+        SupplierId = 1,
         CorrelationId = "integration-corr",
-        OccurredAt = DateTimeOffset.UtcNow,
-        SourceDocumentId = sourceDocumentId,
-        CounterpartyId = Guid.NewGuid(),
-        CurrencyCode = "EUR",
         Lines =
         [
             new WarehouseDocumentLine
             {
-                ProductId = Guid.NewGuid(),
+                ProductId = 1,
                 Quantity = 2m,
                 UnitPrice = 50m,
-                TaxRate = 0.20m,
-                Description = "Received goods"
+                ProductCode = "PROD-001",
+                ProductName = "Steel Sheet 2mm"
             }
         ]
     };

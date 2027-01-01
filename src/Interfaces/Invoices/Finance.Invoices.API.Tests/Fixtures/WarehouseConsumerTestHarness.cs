@@ -1,3 +1,4 @@
+using Finance.Country.Abstractions;
 using Finance.Invoices.API.Interfaces;
 using Finance.Invoices.API.Services;
 using Finance.ServiceModel.Integration.Warehouse.Events;
@@ -8,13 +9,12 @@ using Moq;
 namespace Finance.Invoices.API.Tests.Fixtures;
 
 /// <summary>
-/// Assembles the four Warehouse inbound consumers over the REAL <see cref="WarehouseInvoiceDraftFactory"/>
+/// Assembles the Warehouse inbound consumers over the REAL <see cref="WarehouseInvoiceDraftFactory"/>
 /// and the REAL <see cref="InvoiceService"/> on a SQLite in-memory context (SDD-INT-WH-001 §6). Because the
 /// factory and service are the production types, the tests prove the consumers create drafts through the
-/// SAME SDD-INV-001 create path (not a parallel persistence path), default a missing tax rate to the
-/// country's standard rate, dedupe on the source document, and leave the invoice in <c>Draft</c>. The
-/// underlying invoice harness exposes the persisted context, the fake country strategy, and the captured
-/// audit/publish lists.
+/// SAME SDD-INV-001 create path (not a parallel persistence path), give every line the country's standard tax
+/// rate, dedupe on the source document, and leave the invoice in <c>Draft</c>. The underlying invoice harness
+/// exposes the persisted context and the captured audit/publish lists.
 /// </summary>
 public sealed class WarehouseConsumerTestHarness
 {
@@ -24,7 +24,7 @@ public sealed class WarehouseConsumerTestHarness
         Factory = factory;
     }
 
-    /// <summary>The underlying invoice-service harness (SQLite context, country strategy, captured events).</summary>
+    /// <summary>The underlying invoice-service harness (SQLite context, captured events).</summary>
     public InvoiceServiceTestHarness Invoices { get; }
 
     /// <summary>The real draft factory the consumers delegate to (the shared create path).</summary>
@@ -32,12 +32,13 @@ public sealed class WarehouseConsumerTestHarness
 
     /// <summary>Builds a harness over the supplied invoice-service harness.</summary>
     /// <param name="invoices">The invoice-service harness providing the real create path.</param>
+    /// <param name="country">The country strategy the draft factory uses.</param>
     /// <returns>A wired consumer harness.</returns>
-    public static WarehouseConsumerTestHarness Build(InvoiceServiceTestHarness invoices)
+    public static WarehouseConsumerTestHarness Build(InvoiceServiceTestHarness invoices, ICountryStrategy country)
     {
         ArgumentNullException.ThrowIfNull(invoices);
 
-        WarehouseInvoiceDraftFactory factory = new(invoices.Service, invoices.Country);
+        WarehouseInvoiceDraftFactory factory = new(invoices.Service, country);
         return new WarehouseConsumerTestHarness(invoices, factory);
     }
 
@@ -48,6 +49,16 @@ public sealed class WarehouseConsumerTestHarness
     {
         Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer consumer = new(
             Factory, NullLogger<Finance.Invoices.API.Consumers.GoodsReceiptCompletedInvoiceConsumer>.Instance);
+        return consumer.Consume(ContextFor(@event));
+    }
+
+    /// <summary>Runs the accepted-line consumer over the supplied event.</summary>
+    /// <param name="event">The accepted-line event.</param>
+    /// <returns>A task completing when consumption finishes.</returns>
+    public Task ConsumeAsync(GoodsReceiptLineAcceptedEvent @event)
+    {
+        Finance.Invoices.API.Consumers.GoodsReceiptLineAcceptedInvoiceConsumer consumer = new(
+            Factory, NullLogger<Finance.Invoices.API.Consumers.GoodsReceiptLineAcceptedInvoiceConsumer>.Instance);
         return consumer.Consume(ContextFor(@event));
     }
 

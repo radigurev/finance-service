@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Finance.Invoices.API.Consumers;
 
 /// <summary>
-/// Shared base for the four Warehouse inbound consumers (SDD-INT-WH-001 §2.1-§2.4). It pushes the inbound
+/// Shared base for the Warehouse inbound consumers (SDD-INT-WH-001 §2.1-§2.4). It pushes the inbound
 /// <see cref="IWarehouseDocumentEvent.CorrelationId"/> onto the NLog scope (SDD-OBS-001), logs entry/exit
 /// with structured templates, delegates map-and-create to <see cref="IWarehouseInvoiceDraftFactory"/> (the
 /// SAME SDD-INV-001 create path), and applies the failure policy: a permanent business failure is logged at
@@ -42,6 +42,10 @@ public abstract class WarehouseInvoiceConsumerBase<TEvent> : IConsumer<TEvent>
     /// <summary>The source-document type tag persisted on the draft (SDD-INT-WH-001 §2.2).</summary>
     protected abstract string SourceDocumentType { get; }
 
+    /// <summary>Determines whether the message becomes a draft; otherwise it is acknowledged without one (SDD-INT-WH-001 §2.6).</summary>
+    /// <param name="message">The inbound event.</param>
+    protected virtual bool CreatesDraft(TEvent message) => true;
+
     /// <summary>
     /// Maps the consumed event to a draft invoice via the shared create path, scoping the log to the
     /// inbound correlation id and applying the §2.4 permanent-vs-transient failure policy.
@@ -57,10 +61,19 @@ public abstract class WarehouseInvoiceConsumerBase<TEvent> : IConsumer<TEvent>
         using (_logger.BeginScope(BuildLogScope(message.CorrelationId)))
         {
             _logger.LogInformation(
-                "Consuming {EventType} for source document {SourceDocumentId} ({SourceDocumentType})",
+                "Consuming {EventType} for source document {DocumentNumber} ({SourceDocumentType})",
                 typeof(TEvent).Name,
-                message.SourceDocumentId,
+                message.DocumentNumber,
                 SourceDocumentType);
+
+            if (!CreatesDraft(message))
+            {
+                _logger.LogInformation(
+                    "{EventType} for source document {DocumentNumber} needs no draft of its own; skipping",
+                    typeof(TEvent).Name,
+                    message.DocumentNumber);
+                return;
+            }
 
             Guid? correctsInvoiceId = await ResolveCorrectsInvoiceIdAsync(message, context.CancellationToken)
                 .ConfigureAwait(false);
@@ -95,30 +108,30 @@ public abstract class WarehouseInvoiceConsumerBase<TEvent> : IConsumer<TEvent>
         {
             case WarehouseDraftOutcomeKind.Created:
                 _logger.LogInformation(
-                    "Created draft invoice {InvoiceId} from source document {SourceDocumentId} ({SourceDocumentType})",
+                    "Created draft invoice {InvoiceId} from source document {DocumentNumber} ({SourceDocumentType})",
                     outcome.Invoice!.Id,
-                    message.SourceDocumentId,
+                    message.DocumentNumber,
                     SourceDocumentType);
                 break;
             case WarehouseDraftOutcomeKind.AlreadyExists:
                 _logger.LogInformation(
-                    "Draft invoice {InvoiceId} already exists for source document {SourceDocumentId} ({SourceDocumentType}); skipping",
+                    "Draft invoice {InvoiceId} already exists for source document {DocumentNumber} ({SourceDocumentType}); skipping",
                     outcome.Invoice!.Id,
-                    message.SourceDocumentId,
+                    message.DocumentNumber,
                     SourceDocumentType);
                 break;
             default:
                 _logger.LogError(
-                    "Permanent failure creating draft from {EventType} for source document {SourceDocumentId}. Code={ErrorCode}",
+                    "Permanent failure creating draft from {EventType} for source document {DocumentNumber}. Code={ErrorCode}",
                     typeof(TEvent).Name,
-                    message.SourceDocumentId,
+                    message.DocumentNumber,
                     outcome.ErrorCode);
                 break;
         }
     }
 
-    private static Dictionary<string, object> BuildLogScope(string correlationId)
+    private static Dictionary<string, object> BuildLogScope(string? correlationId)
     {
-        return new Dictionary<string, object> { ["CorrelationId"] = correlationId };
+        return new Dictionary<string, object> { ["CorrelationId"] = correlationId ?? string.Empty };
     }
 }

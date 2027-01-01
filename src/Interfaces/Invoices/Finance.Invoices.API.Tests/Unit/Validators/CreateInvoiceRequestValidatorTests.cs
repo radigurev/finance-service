@@ -148,6 +148,27 @@ public sealed class CreateInvoiceRequestValidatorTests
             Has.Member(CommonErrorCodes.CURRENCY_NOT_ALLOWED));
     }
 
+    [TestCase("1.2345", "0.511292", true)]
+    [TestCase("1.23456", "0.511292", false)]
+    [TestCase("1.2345", "0.5112921", false)]
+    public void Validate_LineDecimals_LimitedToTheColumns(string quantity, string unitPrice, bool valid)
+    {
+        // Arrange
+        CreateInvoiceRequest request = CreateInvoiceRequestBuilder.Create()
+            .WithLines(InvoiceLineRequestBuilder.Create()
+                .WithQuantity(decimal.Parse(quantity, CultureInfo.InvariantCulture))
+                .WithUnitPrice(decimal.Parse(unitPrice, CultureInfo.InvariantCulture))
+                .Build())
+            .Build();
+        string[] expectedCodes = valid ? [] : [InvoiceErrorCodes.INVALID_INVOICE_LINE];
+
+        // Act
+        ValidationResult result = _sut.Validate(request);
+
+        // Assert
+        Assert.That(result.Errors.Select(error => error.ErrorCode), Is.EqualTo(expectedCodes));
+    }
+
     /// <summary>A valid request passes all shape rules (§3.1, §6.3).</summary>
     [Test]
     public void Validate_ValidRequest_Passes()

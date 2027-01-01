@@ -3,20 +3,21 @@ using Finance.ServiceModel.Integration.Warehouse.Events;
 namespace Finance.Invoices.API.Tests.Builders;
 
 /// <summary>
-/// Builds the four Warehouse inbound event contracts for the consumer/factory tests (SDD-INT-WH-001 §6).
-/// Defaults to a valid event (one usable line, a present counterparty, BGN currency); a test overrides only
-/// what it exercises. The same field set drives all four event shapes via the shared
+/// Builds the Warehouse inbound event contracts for the consumer/factory tests (SDD-INT-WH-001 §6).
+/// Defaults to a valid event (one usable line, a present counterparty, EUR currency); a test overrides only
+/// what it exercises. The same field set drives all event shapes via the shared
 /// <see cref="IWarehouseDocumentEvent"/> contract.
 /// </summary>
 public sealed class WarehouseEventBuilder
 {
-    private Guid _messageId = Guid.NewGuid();
+    private static readonly DateTime OccurredAtUtc = new(2026, 4, 1, 12, 0, 0, DateTimeKind.Utc);
+
     private string _correlationId = "wh-correlation-id";
-    private DateTimeOffset _occurredAt = new(2026, 4, 1, 12, 0, 0, TimeSpan.Zero);
-    private Guid _sourceDocumentId = Guid.NewGuid();
-    private Guid _counterpartyId = new("44444444-4444-4444-4444-444444444444");
-    private string _currencyCode = "BGN";
-    private Guid? _originatingShipmentId;
+    private int _documentId = 2007;
+    private string _documentNumber = "SH-20261227-0007";
+    private int? _counterpartyId = 42;
+    private string? _currencyCode = "EUR";
+    private int? _shipmentId;
     private IReadOnlyList<WarehouseDocumentLine> _lines =
     [
         WarehouseDocumentLineBuilder.Create().Build()
@@ -25,15 +26,6 @@ public sealed class WarehouseEventBuilder
     /// <summary>Starts a new builder with valid defaults.</summary>
     /// <returns>A fresh builder.</returns>
     public static WarehouseEventBuilder Create() => new();
-
-    /// <summary>Sets the idempotency message id.</summary>
-    /// <param name="messageId">The message id.</param>
-    /// <returns>This builder.</returns>
-    public WarehouseEventBuilder WithMessageId(Guid messageId)
-    {
-        _messageId = messageId;
-        return this;
-    }
 
     /// <summary>Sets the inbound correlation id.</summary>
     /// <param name="correlationId">The correlation id.</param>
@@ -44,48 +36,48 @@ public sealed class WarehouseEventBuilder
         return this;
     }
 
-    /// <summary>Sets the originating-event timestamp (the fallback issue date).</summary>
-    /// <param name="occurredAt">The occurred-at instant.</param>
+    /// <summary>Sets the Warehouse number of the source document (the dedupe key).</summary>
+    /// <param name="documentId">The document id.</param>
     /// <returns>This builder.</returns>
-    public WarehouseEventBuilder WithOccurredAt(DateTimeOffset occurredAt)
+    public WarehouseEventBuilder WithDocumentId(int documentId)
     {
-        _occurredAt = occurredAt;
+        _documentId = documentId;
         return this;
     }
 
-    /// <summary>Sets the Warehouse source-document id (the dedupe key).</summary>
-    /// <param name="sourceDocumentId">The source-document id.</param>
+    /// <summary>Sets the document number shown on the lines.</summary>
+    /// <param name="documentNumber">The document number.</param>
     /// <returns>This builder.</returns>
-    public WarehouseEventBuilder WithSourceDocumentId(Guid sourceDocumentId)
+    public WarehouseEventBuilder WithDocumentNumber(string documentNumber)
     {
-        _sourceDocumentId = sourceDocumentId;
+        _documentNumber = documentNumber;
         return this;
     }
 
-    /// <summary>Sets the counterparty (supplier/customer) reference.</summary>
-    /// <param name="counterpartyId">The counterparty id.</param>
+    /// <summary>Sets the customer or supplier (or <c>null</c> as an older Warehouse sends it).</summary>
+    /// <param name="counterpartyId">The optional counterparty id.</param>
     /// <returns>This builder.</returns>
-    public WarehouseEventBuilder WithCounterpartyId(Guid counterpartyId)
+    public WarehouseEventBuilder WithCounterpartyId(int? counterpartyId)
     {
         _counterpartyId = counterpartyId;
         return this;
     }
 
-    /// <summary>Sets the document currency code.</summary>
-    /// <param name="currencyCode">The currency code.</param>
+    /// <summary>Sets the currency (shipment and customer-return events only).</summary>
+    /// <param name="currencyCode">The optional currency code.</param>
     /// <returns>This builder.</returns>
-    public WarehouseEventBuilder WithCurrencyCode(string currencyCode)
+    public WarehouseEventBuilder WithCurrencyCode(string? currencyCode)
     {
         _currencyCode = currencyCode;
         return this;
     }
 
-    /// <summary>Sets the originating-shipment linkage (customer-return events only).</summary>
-    /// <param name="originatingShipmentId">The originating shipment id.</param>
+    /// <summary>Sets the shipment of the original order (customer-return events only).</summary>
+    /// <param name="shipmentId">The optional shipment id.</param>
     /// <returns>This builder.</returns>
-    public WarehouseEventBuilder WithOriginatingShipmentId(Guid? originatingShipmentId)
+    public WarehouseEventBuilder WithShipmentId(int? shipmentId)
     {
-        _originatingShipmentId = originatingShipmentId;
+        _shipmentId = shipmentId;
         return this;
     }
 
@@ -110,25 +102,42 @@ public sealed class WarehouseEventBuilder
     /// <returns>The built event.</returns>
     public GoodsReceiptCompletedEvent BuildGoodsReceipt() => new()
     {
-        MessageId = _messageId,
+        GoodsReceiptId = _documentId,
+        GoodsReceiptNumber = _documentNumber,
+        ReceivedAtUtc = OccurredAtUtc,
+        SupplierId = _counterpartyId,
         CorrelationId = _correlationId,
-        OccurredAt = _occurredAt,
-        SourceDocumentId = _sourceDocumentId,
-        CounterpartyId = _counterpartyId,
-        CurrencyCode = _currencyCode,
         Lines = _lines
+    };
+
+    /// <summary>Builds a <see cref="GoodsReceiptLineAcceptedEvent"/> from the first line (→ draft purchase invoice).</summary>
+    /// <param name="receiptCompleted">Whether the receipt was already completed.</param>
+    /// <returns>The built event.</returns>
+    public GoodsReceiptLineAcceptedEvent BuildGoodsReceiptLineAccepted(bool receiptCompleted) => new()
+    {
+        GoodsReceiptLineId = _documentId,
+        GoodsReceiptNumber = _documentNumber,
+        AcceptedAtUtc = OccurredAtUtc,
+        SupplierId = _counterpartyId,
+        ProductId = _lines[0].ProductId,
+        Quantity = _lines[0].Quantity,
+        UnitPrice = _lines[0].UnitPrice,
+        ProductCode = _lines[0].ProductCode,
+        ProductName = _lines[0].ProductName,
+        ReceiptCompleted = receiptCompleted,
+        CorrelationId = _correlationId
     };
 
     /// <summary>Builds a <see cref="ShipmentCompletedEvent"/> (→ draft sale invoice).</summary>
     /// <returns>The built event.</returns>
     public ShipmentCompletedEvent BuildShipment() => new()
     {
-        MessageId = _messageId,
-        CorrelationId = _correlationId,
-        OccurredAt = _occurredAt,
-        SourceDocumentId = _sourceDocumentId,
-        CounterpartyId = _counterpartyId,
+        ShipmentId = _documentId,
+        ShipmentNumber = _documentNumber,
+        DispatchedAtUtc = OccurredAtUtc,
+        CustomerId = _counterpartyId,
         CurrencyCode = _currencyCode,
+        CorrelationId = _correlationId,
         Lines = _lines
     };
 
@@ -136,13 +145,13 @@ public sealed class WarehouseEventBuilder
     /// <returns>The built event.</returns>
     public CustomerReturnCompletedEvent BuildCustomerReturn() => new()
     {
-        MessageId = _messageId,
-        CorrelationId = _correlationId,
-        OccurredAt = _occurredAt,
-        SourceDocumentId = _sourceDocumentId,
-        CounterpartyId = _counterpartyId,
+        CustomerReturnId = _documentId,
+        CustomerReturnNumber = _documentNumber,
+        ReceivedAtUtc = OccurredAtUtc,
+        CustomerId = _counterpartyId ?? 0,
         CurrencyCode = _currencyCode,
-        OriginatingShipmentId = _originatingShipmentId,
+        ShipmentId = _shipmentId,
+        CorrelationId = _correlationId,
         Lines = _lines
     };
 
@@ -150,12 +159,11 @@ public sealed class WarehouseEventBuilder
     /// <returns>The built event.</returns>
     public SupplierReturnShippedEvent BuildSupplierReturn() => new()
     {
-        MessageId = _messageId,
+        SupplierReturnId = _documentId,
+        SupplierReturnNumber = _documentNumber,
+        ConfirmedAtUtc = OccurredAtUtc,
+        SupplierId = _counterpartyId ?? 0,
         CorrelationId = _correlationId,
-        OccurredAt = _occurredAt,
-        SourceDocumentId = _sourceDocumentId,
-        CounterpartyId = _counterpartyId,
-        CurrencyCode = _currencyCode,
         Lines = _lines
     };
 }

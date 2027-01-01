@@ -60,6 +60,15 @@ describe('invoiceFormSchema (SDD-UI-FIN-001 §3)', () => {
     expect(issueMessages(result)).toContain('invoices.validation.unitPriceNonNegative');
   });
 
+  it.each([
+    [1.2345, 0.511292, []],
+    [1.23456, 0.511292, ['invoices.validation.quantityScale']],
+    [1.2345, 0.5112921, ['invoices.validation.unitPriceScale']]
+  ])('InvoiceForm_LineDecimals_AreLimited (%d, %d)', (quantity, unitPrice, expected) => {
+    const result = invoiceFormSchema.safeParse(form({ lines: [line({ quantity, unitPrice })] }));
+    expect(issueMessages(result)).toEqual(expected);
+  });
+
   it('rejects a negative tax rate', () => {
     const result = invoiceFormSchema.safeParse(form({ lines: [line({ taxRate: -0.2 })] }));
     expect(result.success).toBe(false);

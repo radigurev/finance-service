@@ -98,7 +98,7 @@ static void ConfigureServices(WebApplicationBuilder builder)
     services.AddScoped<InvoiceSettlementStatusCalculator>();
     services.AddScoped<IInvoiceSettlementService, InvoiceSettlementService>();
 
-    // SDD-INT-WH-001 §2.1-§2.3: the shared map-and-create helper the four Warehouse inbound consumers use.
+    // SDD-INT-WH-001 §2.1-§2.3: the shared map-and-create helper the Warehouse inbound consumers use.
     services.AddScoped<IWarehouseInvoiceDraftFactory, WarehouseInvoiceDraftFactory>();
 
     // SDD-CTRY-001 §2.5: a single static binding for the country strategy — no factory/resolver.
@@ -115,11 +115,12 @@ static void ConfigureConsumers(IBusRegistrationConfigurator registration)
     // Posted. Wrapped transparently by UseFinanceIdempotency() (SDD-INFRA-006).
     registration.AddConsumer<InvoicePostedEventConsumer>();
 
-    // SDD-INT-WH-001 §2.2, §2.5: the four Warehouse inbound consumers that materialize draft invoices.
+    // SDD-INT-WH-001 §2.2, §2.5: the Warehouse inbound consumers that materialize draft invoices.
     // Each is wrapped by the shared idempotency filter (UseFinanceIdempotency, SDD-INFRA-006) and inherits
     // the retry (1s/5s/15s) + <queue>_error dead-letter policy from AddFinanceMessageBus. The out-of-scope
     // ProductionOrderCompletedEvent / StockMovementRecordedEvent are deliberately NOT subscribed (§2.6).
     registration.AddConsumer<GoodsReceiptCompletedInvoiceConsumer>();
+    registration.AddConsumer<GoodsReceiptLineAcceptedInvoiceConsumer>();
     registration.AddConsumer<ShipmentCompletedConsumer>();
     registration.AddConsumer<CustomerReturnCompletedConsumer>();
     registration.AddConsumer<SupplierReturnShippedConsumer>();

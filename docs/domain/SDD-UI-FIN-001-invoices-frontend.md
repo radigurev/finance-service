@@ -2,7 +2,7 @@
 
 > Status: **Implemented** (Phase-6 `implement-frontend` shipped 2026-06-10: `features/invoices`, `InvoicesListPage`, `InvoiceFormDialog`/`CancelInvoiceDialog`/`CreateNoteDialog`, route + nav, EN+BG i18n). Vitest 127/127 green (48 for this feature); `tsc -b` + `vite build` clean. `ui-validate` (Chrome DevTools MCP) passed the UI-owned checks (boot, nav, EN↔BG i18n with no raw keys, density, dialogs, client zod validation, error-toast mapping via `getApiErrorMessage`, per-request `X-Correlation-ID`); the one finding — the line-totals preview not recomputing — was fixed (`watch('lines')` → `useWatch`) with a strengthened regression test. **Deferred:** live golden-path CRUD / populated grid / real nomenclature options were not verifiable in-browser because no Finance backend was running during validation (the API path is covered by the SDD-INV-001/INT-WH-001 integration suite, 12/12 green); a standalone read-only detail route is out of v1 scope (§1.2).
 > Owner: Frontend
-> Last updated: 2026-12-30
+> Last updated: 2026-12-31
 > Category: Domain (feature UI surface). The companion frontend **shell** spec `SDD-UI-001` (theme, density, i18n, navigation, Atomic Design, axios/correlation, error helper) lives in `docs/infrastructure/`; this spec depends on it and MUST NOT re-define shell behavior.
 > Related: SDD-INV-001 (Invoice Lifecycle — THE backend contract this UI consumes: the 8 endpoints, the `Draft → Confirmed → Posted` (+ `Cancelled`/`Reversed`) lifecycle, immutability, the 17 `InvoiceErrorCodes`, the `finance.invoice:*` permissions, server-computed tax/totals, gapless number at confirm, posting-pending, Credit/Debit-Note correction via `CorrectsInvoiceId`), SDD-INT-WH-001 (Warehouse inbound events → system-created **draft** invoices the UI must surface for operator review/completion before confirm), SDD-UI-001 (frontend shell — theme/density/i18n/navigation/axios/error helper this feature builds on), SDD-NOM-001 (counterparty/currency dropdowns via `useNomenclature()` — no hard-coded options), SDD-CTRY-001 (document-number format + tax come from the country strategy server-side; the UI DISPLAYS them, never recomputes authoritatively), SDD-INFRA-001 (ProblemDetails error model + `X-Correlation-ID` on every request), SDD-INFRA-005 (Generic Filtering — the `FilterRequest`/`PagedResult` contract the list grid binds to, `PageSize ≤ 200`), SDD-INT-AUTH-001 (shared JWT + RBAC gating of actions). The dialog-vs-page dual-mode spec `SDD-UI-002` is `Planned` and NOT yet built; this app is **dialog-mode** (see §1.2), so this spec describes the established dialog pattern and does NOT invent page-mode machinery.
 > ISA-95: Level 4 (Business Planning & Logistics) — UI surface over financial Documents (SDD-INV-001).
@@ -148,8 +148,8 @@ This feature MUST be built exactly like the already-shipped `journal` and `perio
 | `IssueDate` | Required | `INVALID_INVOICE_DATE` |
 | `DueDate` | Required; `DueDate ≥ IssueDate` | `INVALID_INVOICE_DUE_DATE` |
 | `Lines` | Manual create: ≥ 1 line | `INVOICE_LINES_REQUIRED` |
-| `Lines[].Quantity` | `> 0` | `INVALID_INVOICE_LINE` |
-| `Lines[].UnitPrice` | `≥ 0` | `INVALID_INVOICE_LINE` |
+| `Lines[].Quantity` | `> 0`, at most four decimals | `INVALID_INVOICE_LINE` |
+| `Lines[].UnitPrice` | `≥ 0`, at most six decimals | `INVALID_INVOICE_LINE` |
 | `Lines[].TaxRate` | `≥ 0` (a rate the country strategy recognizes — server validates) | `INVALID_INVOICE_TAX_RATE` |
 | Cancel `Reason` | Non-empty / non-whitespace | `INVOICE_CANCEL_REASON_REQUIRED` |
 
@@ -175,7 +175,7 @@ UI errors are i18n keys under `errors.*`. Mapping is per SDD-UI-001 §2.5 / SDD-
 | `INVALID_INVOICE_CURRENCY` | 400 | Missing/invalid currency code | Inline (currency field) |
 | `INVALID_INVOICE_DATE` | 400 | Missing/invalid issue date | Inline (issue-date field) |
 | `INVALID_INVOICE_DUE_DATE` | 400 | Due date missing or before issue date | Inline (due-date field) |
-| `INVALID_INVOICE_LINE` | 400 | Line quantity ≤ 0 or unit price < 0 | Inline (line row) |
+| `INVALID_INVOICE_LINE` | 400 | Line quantity ≤ 0, unit price < 0, or too many decimals | Inline (line row) |
 | `INVALID_INVOICE_TAX_RATE` | 400 | Tax rate negative / not recognized | Inline (line tax-rate field) |
 | `CURRENCY_NOT_ALLOWED` | 400 | Invoice in `BGN` dated 2026 or later | Toast |
 | `EXCHANGE_RATE_REQUIRED` | 400 | Foreign currency without a rate | Inline (rate field) + toast |
@@ -202,7 +202,7 @@ UI errors are i18n keys under `errors.*`. Mapping is per SDD-UI-001 §2.5 / SDD-
   - **Statuses:** `invoices.status_Draft`, `invoices.status_Confirmed`, `invoices.status_Posting` (the posting-pending affordance), `invoices.status_Posted`, `invoices.status_Cancelled`, `invoices.status_Reversed`.
   - **Actions:** `invoices.confirm`, `invoices.post`, `invoices.cancel`, `invoices.delete`, `invoices.edit`, `invoices.createCreditNote`, `invoices.createDebitNote`.
   - **Dialogs / confirmations:** `invoices.confirmTitle`/`invoices.confirmMessage`, `invoices.postTitle`/`invoices.postMessage`, `invoices.cancelTitle`/`invoices.cancelReasonLabel`, `invoices.deleteTitle`/`invoices.deleteMessage`, `invoices.created`/`invoices.updated`/`invoices.confirmed`/`invoices.posted`/`invoices.cancelled`/`invoices.deleted`.
-  - **Validation:** `invoices.validation.documentTypeRequired`, `.counterpartyRequired`, `.currencyRequired`, `.issueDateRequired`, `.dueDateRequired`, `.dueDateBeforeIssue`, `.minOneLine`, `.quantityPositive`, `.unitPriceNonNegative`, `.taxRateNonNegative`, `.cancelReasonRequired`.
+  - **Validation:** `invoices.validation.documentTypeRequired`, `.counterpartyRequired`, `.currencyRequired`, `.issueDateRequired`, `.dueDateRequired`, `.dueDateBeforeIssue`, `.minOneLine`, `.quantityPositive`, `.quantityScale`, `.unitPriceNonNegative`, `.unitPriceScale`, `.taxRateNonNegative`, `.cancelReasonRequired`.
   - **Rate (CHG-FEAT-001):** `invoices.exchangeRate`, `invoices.validation.exchangeRatePositive`, `invoices.validation.exchangeRateScale`, `common.fixedRateHint`, `common.rateHint`, `errors.CURRENCY_NOT_ALLOWED`, `errors.EXCHANGE_RATE_REQUIRED`.
   - **Source origin (SDD-INT-WH-001):** `invoices.sourceOrigin`, `invoices.systemCreated`.
   - **Errors:** the 17 `errors.<CODE>` entries above (already present) + `errors.CONCURRENT_MODIFICATION` + `errors.GENERIC_ERROR` (already present).
@@ -212,6 +212,7 @@ UI errors are i18n keys under `errors.*`. Mapping is per SDD-UI-001 §2.5 / SDD-
 
 - **v1 — Initial specification (Drafted).** The Invoices SPA feature surface consuming all 8 `SDD-INV-001` endpoints in dialog-mode: list (paged `FilterRequest`), detail, create/edit draft, confirm, post (+ posting-pending), cancel (reason required), delete draft, Credit/Debit-Note correction (`CorrectsInvoiceId`), and surfacing of Warehouse-created drafts (SDD-INT-WH-001). Built on the SDD-UI-001 ledger shell (theme, density, EN+BG i18n, axios + `X-Correlation-ID`, error helper), with nomenclature-backed counterparty/currency dropdowns (SDD-NOM-001) and the 17 `InvoiceErrorCodes` mapped to EN+BG `errors.*` keys. RBAC is enforced by the backend `finance.invoice:*` permissions (SDD-INT-AUTH-001), with action availability gated by entity status in the UI.
 - **CHG-FEAT-001 (2026-12-30), non-breaking.** The form has a rate field: fixed for EUR and BGN, typed for every other currency.
+- **CHG-FIX-012 (2026-12-31), non-breaking.** The form accepts four decimals for a quantity and six for a unit price, like the server.
 - **Deferred (future versions / specs):** payments/settlement UI (`SDD-PAY-*`), reporting/VAT-journal UI (`SDD-RPT-003`), the automatic `Posted → Reversed` full-offset presentation (deferred backend), bulk operations, approval/maker-checker, page-mode forms (`SDD-UI-002`), the per-aggregate audit-log panel, and counterparty name enrichment (`SDD-INT-WH-002`).
 - Changing a consumed endpoint contract, the status set, or the error-code set is a **breaking** change that originates in the owning backend spec (`SDD-INV-001`) and requires a coordinated update here (new `errors.*` keys in both locales, new wire types). Adding a column, a filter, or a display affordance is **non-breaking/additive**.
 
@@ -245,6 +246,7 @@ UI errors are i18n keys under `errors.*`. Mapping is per SDD-UI-001 §2.5 / SDD-
 | `Invoices_I18n_AllKeysExistInEnAndBg` — every `invoices.*` + the 17 `errors.<INVOICE_CODE>` keys present in both locales | [Unit] |
 | `InvoiceForm_ForeignCurrency_NeedsARate_AndSendsIt` | [Unit] |
 | `InvoiceForm_EuroAndLev_FixTheRate` | [Unit] |
+| `InvoiceForm_LineDecimals_AreLimited` | [Unit] |
 
 ### 7.2 `ui-validate` (Chrome DevTools MCP — live SPA + gateway)
 

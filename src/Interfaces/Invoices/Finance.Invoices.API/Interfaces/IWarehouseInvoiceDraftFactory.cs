@@ -5,10 +5,10 @@ using Finance.ServiceModel.Integration.Warehouse.Events;
 namespace Finance.Invoices.API.Interfaces;
 
 /// <summary>
-/// Shared map-and-create helper for the four Warehouse inbound consumers (SDD-INT-WH-001 §2.1-§2.3). It
+/// Shared map-and-create helper for the Warehouse inbound consumers (SDD-INT-WH-001 §2.1-§2.3). It
 /// contract-checks the event fields the consumer depends on, dedupes on the source document, maps the event
-/// to an SDD-INV-001 <c>CreateInvoiceRequest</c> (defaulting a missing tax rate to the country's standard
-/// rate), and creates the draft via the SAME <c>IInvoiceService</c> create path the manual endpoint uses —
+/// to an SDD-INV-001 <c>CreateInvoiceRequest</c> (every line with the country's standard tax rate), and
+/// creates the draft via the SAME <c>IInvoiceService</c> create path the manual endpoint uses —
 /// never constructing an <see cref="Finance.Invoices.DBModel.Models.Invoice"/> directly and never
 /// confirming/posting. A permanent business failure is returned as a
 /// <see cref="WarehouseDraftOutcomeKind.PermanentFailure"/> outcome (the consumer logs + acknowledges); a

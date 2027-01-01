@@ -1,32 +1,37 @@
+using MassTransit;
+
 namespace Finance.ServiceModel.Integration.Warehouse.Events;
 
-/// <summary>
-/// Warehouse Purchasing event published when a return has been shipped back to a supplier
-/// (SDD-INT-WH-001 §2.2). Finance's <c>SupplierReturnShippedConsumer</c> turns it into a draft <b>Debit
-/// Note</b> (counterparty = supplier). This is a <b>Warehouse-owned</b> contract mirrored locally; Finance
-/// binds only to the fields it depends on and tolerates additional Warehouse fields it does not consume
-/// (forward-compatible — SDD-INT-WH-001 §2.3, §5).
-/// </summary>
+/// <summary>Warehouse's <c>SupplierReturnCompletedEvent</c>, which becomes a draft debit note (SDD-INT-WH-001 §2.2).</summary>
+[MessageUrn("Warehouse.ServiceModel.Events:SupplierReturnCompletedEvent")]
+[EntityName("Warehouse.ServiceModel.Events:SupplierReturnCompletedEvent")]
 public sealed record SupplierReturnShippedEvent : IWarehouseDocumentEvent
 {
-    /// <inheritdoc />
-    public required Guid MessageId { get; init; }
+    /// <summary>The Warehouse number of the supplier return.</summary>
+    public required int SupplierReturnId { get; init; }
+
+    /// <summary>The document number of the supplier return.</summary>
+    public required string SupplierReturnNumber { get; init; }
+
+    /// <summary>The moment the return was confirmed, in UTC.</summary>
+    public required DateTime ConfirmedAtUtc { get; init; }
+
+    /// <summary>The Warehouse number of the supplier.</summary>
+    public required int SupplierId { get; init; }
 
     /// <inheritdoc />
-    public required string CorrelationId { get; init; }
-
-    /// <inheritdoc />
-    public required DateTimeOffset OccurredAt { get; init; }
-
-    /// <inheritdoc />
-    public required Guid SourceDocumentId { get; init; }
-
-    /// <inheritdoc />
-    public required Guid CounterpartyId { get; init; }
-
-    /// <inheritdoc />
-    public required string CurrencyCode { get; init; }
+    public string? CorrelationId { get; init; }
 
     /// <inheritdoc />
     public required IReadOnlyList<WarehouseDocumentLine> Lines { get; init; }
+
+    int IWarehouseDocumentEvent.DocumentId => SupplierReturnId;
+
+    string IWarehouseDocumentEvent.DocumentNumber => SupplierReturnNumber;
+
+    DateTime IWarehouseDocumentEvent.OccurredAtUtc => ConfirmedAtUtc;
+
+    int? IWarehouseDocumentEvent.CounterpartyId => SupplierId;
+
+    string? IWarehouseDocumentEvent.CurrencyCode => null;
 }

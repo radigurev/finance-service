@@ -1,32 +1,37 @@
+using MassTransit;
+
 namespace Finance.ServiceModel.Integration.Warehouse.Events;
 
-/// <summary>
-/// Warehouse Purchasing event published when goods have been received against a purchase order
-/// (SDD-INT-WH-001 §2.2). Finance's <c>GoodsReceiptCompletedInvoiceConsumer</c> turns it into a draft
-/// <b>Purchase Invoice</b> (counterparty = supplier). This is a <b>Warehouse-owned</b> contract mirrored
-/// locally; Finance binds only to the fields it depends on and tolerates additional Warehouse fields it does
-/// not consume (forward-compatible — SDD-INT-WH-001 §2.3, §5).
-/// </summary>
+/// <summary>Warehouse's <c>GoodsReceiptCompletedEvent</c>, which becomes a draft purchase invoice (SDD-INT-WH-001 §2.2).</summary>
+[MessageUrn("Warehouse.ServiceModel.Events:GoodsReceiptCompletedEvent")]
+[EntityName("Warehouse.ServiceModel.Events:GoodsReceiptCompletedEvent")]
 public sealed record GoodsReceiptCompletedEvent : IWarehouseDocumentEvent
 {
-    /// <inheritdoc />
-    public required Guid MessageId { get; init; }
+    /// <summary>The Warehouse number of the goods receipt.</summary>
+    public required int GoodsReceiptId { get; init; }
+
+    /// <summary>The document number of the goods receipt.</summary>
+    public required string GoodsReceiptNumber { get; init; }
+
+    /// <summary>The moment the goods were received, in UTC.</summary>
+    public required DateTime ReceivedAtUtc { get; init; }
+
+    /// <summary>The Warehouse number of the supplier; <c>null</c> in a message of an older Warehouse.</summary>
+    public int? SupplierId { get; init; }
 
     /// <inheritdoc />
-    public required string CorrelationId { get; init; }
-
-    /// <inheritdoc />
-    public required DateTimeOffset OccurredAt { get; init; }
-
-    /// <inheritdoc />
-    public required Guid SourceDocumentId { get; init; }
-
-    /// <inheritdoc />
-    public required Guid CounterpartyId { get; init; }
-
-    /// <inheritdoc />
-    public required string CurrencyCode { get; init; }
+    public string? CorrelationId { get; init; }
 
     /// <inheritdoc />
     public required IReadOnlyList<WarehouseDocumentLine> Lines { get; init; }
+
+    int IWarehouseDocumentEvent.DocumentId => GoodsReceiptId;
+
+    string IWarehouseDocumentEvent.DocumentNumber => GoodsReceiptNumber;
+
+    DateTime IWarehouseDocumentEvent.OccurredAtUtc => ReceivedAtUtc;
+
+    int? IWarehouseDocumentEvent.CounterpartyId => SupplierId;
+
+    string? IWarehouseDocumentEvent.CurrencyCode => null;
 }

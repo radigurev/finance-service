@@ -4,16 +4,16 @@ namespace Finance.Invoices.API.Tests.Builders;
 
 /// <summary>
 /// Builds <see cref="WarehouseDocumentLine"/> instances for the Warehouse inbound-consumer tests
-/// (SDD-INT-WH-001 §6). Defaults to a usable line (quantity 2, unit price 50, tax rate 20%); a test overrides
-/// only what it exercises, including omitting the tax rate to assert the country-default fallback.
+/// (SDD-INT-WH-001 §6). Defaults to a usable line (quantity 2, unit price 50, product 10); a test overrides
+/// only what it exercises, including omitting the price and the product data.
 /// </summary>
 public sealed class WarehouseDocumentLineBuilder
 {
-    private Guid _productId = Guid.NewGuid();
+    private int _productId = 10;
     private decimal _quantity = 2m;
-    private decimal _unitPrice = 50m;
-    private decimal? _taxRate = 0.20m;
-    private string? _description = "Widget";
+    private decimal? _unitPrice = 50m;
+    private string? _productCode = "PROD-010";
+    private string? _productName = "Bearing 6205-2RS";
 
     /// <summary>Starts a new builder with usable defaults.</summary>
     /// <returns>A fresh builder.</returns>
@@ -22,7 +22,7 @@ public sealed class WarehouseDocumentLineBuilder
     /// <summary>Sets the product reference.</summary>
     /// <param name="productId">The product id.</param>
     /// <returns>This builder.</returns>
-    public WarehouseDocumentLineBuilder WithProductId(Guid productId)
+    public WarehouseDocumentLineBuilder WithProductId(int productId)
     {
         _productId = productId;
         return this;
@@ -37,30 +37,23 @@ public sealed class WarehouseDocumentLineBuilder
         return this;
     }
 
-    /// <summary>Sets the per-unit net price.</summary>
-    /// <param name="unitPrice">The unit price.</param>
+    /// <summary>Sets the per-unit net price (or <c>null</c> when Warehouse has none).</summary>
+    /// <param name="unitPrice">The optional unit price.</param>
     /// <returns>This builder.</returns>
-    public WarehouseDocumentLineBuilder WithUnitPrice(decimal unitPrice)
+    public WarehouseDocumentLineBuilder WithUnitPrice(decimal? unitPrice)
     {
         _unitPrice = unitPrice;
         return this;
     }
 
-    /// <summary>Sets the tax rate (or <c>null</c> to omit it for the country-default fallback).</summary>
-    /// <param name="taxRate">The optional tax rate fraction.</param>
+    /// <summary>Sets the product code and name (or <c>null</c> when Warehouse could not look them up).</summary>
+    /// <param name="code">The optional product code.</param>
+    /// <param name="name">The optional product name.</param>
     /// <returns>This builder.</returns>
-    public WarehouseDocumentLineBuilder WithTaxRate(decimal? taxRate)
+    public WarehouseDocumentLineBuilder WithProduct(string? code, string? name)
     {
-        _taxRate = taxRate;
-        return this;
-    }
-
-    /// <summary>Sets the optional line description.</summary>
-    /// <param name="description">The description, or <c>null</c> for the derived placeholder.</param>
-    /// <returns>This builder.</returns>
-    public WarehouseDocumentLineBuilder WithDescription(string? description)
-    {
-        _description = description;
+        _productCode = code;
+        _productName = name;
         return this;
     }
 
@@ -71,7 +64,7 @@ public sealed class WarehouseDocumentLineBuilder
         ProductId = _productId,
         Quantity = _quantity,
         UnitPrice = _unitPrice,
-        TaxRate = _taxRate,
-        Description = _description
+        ProductCode = _productCode,
+        ProductName = _productName
     };
 }
